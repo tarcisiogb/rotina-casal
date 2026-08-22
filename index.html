@@ -225,6 +225,18 @@ table.tbl th { color:var(--muted); font-weight:600; font-size:11px; }
   </div>
 </div>
 
+<button id="fabRegistrar" onclick="abrirModalRegistroAtual()" style="display:none;position:fixed;bottom:22px;right:18px;width:56px;height:56px;border-radius:50%;background:var(--primary);color:#fff;border:none;font-size:28px;line-height:56px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.28);z-index:45;padding:0;">+</button>
+
+<div id="toastMsg" style="position:fixed;bottom:92px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--txt);color:#fff;padding:10px 18px;border-radius:20px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s, transform .2s;z-index:60;white-space:nowrap;"></div>
+
+<div class="modal-bg" id="modal-prompt-sono" style="align-items:center;">
+  <div class="modal" style="text-align:center;">
+    <div style="font-size:40px;">☀️</div>
+    <div class="modal-title">Bom dia! Você acordou agora?</div>
+    <div id="promptSonoConteudo"></div>
+  </div>
+</div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -346,17 +358,23 @@ onAuthStateChanged(auth, async function (user) {
   document.getElementById("login-erro").style.display = "none";
   window._userName = (user.displayName || "").indexOf("Aline") > -1 ? "Aline" : "Tarcísio";
   window._userEmail = user.email;
+  window._userQuem = user.email === "tarcisiogb@gmail.com" ? "tarcisio" : "aline";
   document.getElementById("loginScreen").style.display = "none";
   document.getElementById("appScreen").style.display = "block";
+  var primeiraCarga = true;
   onSnapshot(STATE_REF, function (snap) {
     window.ST = mergeDefaults(snap.exists() ? snap.data() : null);
     if (window.renderAll) window.renderAll();
+    if (primeiraCarga) {
+      primeiraCarga = false;
+      if (window.verificarPromptSono) window.verificarPromptSono();
+    }
   }, function (err) {
     console.error("Erro no snapshot:", err);
   });
 });
 </script>
 
-<script src="app.js?v=4"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
