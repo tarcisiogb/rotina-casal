@@ -126,7 +126,7 @@ function classificarRCEst(rcest, quem) {
 function renderGraficoLinha(pontos, corLinha, formatador) {
   if (!pontos || pontos.length < 2) return '<div class="li-sub">Registre pelo menos 2 medições para ver o gráfico.</div>';
   var fmt = formatador || fmt1;
-  var W = 320, H = 140, PAD = 24;
+  var W = 320, H = 140, PAD = 24, PAD_DATA = 18;
   var valores = [];
   for (var i = 0; i < pontos.length; i++) valores.push(pontos[i].y);
   var min = Math.min.apply(null, valores), max = Math.max.apply(null, valores);
@@ -138,7 +138,7 @@ function renderGraficoLinha(pontos, corLinha, formatador) {
     var y = H - PAD - ((pontos[j].y - min) / (max - min)) * (H - PAD * 2);
     coords.push(x + ',' + y);
   }
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;background:var(--bg);border-radius:10px;">';
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + (H + PAD_DATA) + '" style="width:100%;height:auto;background:var(--bg);border-radius:10px;">';
   svg += '<polyline points="' + coords.join(' ') + '" fill="none" stroke="' + corLinha + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>';
   for (var k = 0; k < coords.length; k++) {
     var xy = coords[k].split(',');
@@ -146,6 +146,8 @@ function renderGraficoLinha(pontos, corLinha, formatador) {
   }
   svg += '<text x="' + PAD + '" y="14" font-size="11" fill="var(--muted)">' + fmt(max) + '</text>';
   svg += '<text x="' + PAD + '" y="' + (H - 10) + '" font-size="11" fill="var(--muted)">' + fmt(min) + '</text>';
+  svg += '<text x="' + PAD + '" y="' + (H + 14) + '" font-size="10" fill="var(--muted)" text-anchor="start">' + fmtDateShort(pontos[0].x) + '</text>';
+  svg += '<text x="' + (W - PAD) + '" y="' + (H + 14) + '" font-size="10" fill="var(--muted)" text-anchor="end">' + fmtDateShort(pontos[pontos.length - 1].x) + '</text>';
   svg += '</svg>';
   return svg;
 }
@@ -314,10 +316,23 @@ function sincronizarValorModalCampo(el) {
 }
 window.sincronizarValorModalCampo = sincronizarValorModalCampo;
 
+window._camposTemp = window._camposTemp || {};
+function capturarTodosCamposVisiveis() {
+  var els = document.querySelectorAll('input[type="text"], input[type="number"], input:not([type]), textarea');
+  for (var i = 0; i < els.length; i++) if (els[i].id) window._camposTemp[els[i].id] = els[i].value;
+}
+window.capturarTodosCamposVisiveis = capturarTodosCamposVisiveis;
+function valorCampo(id, padrao) {
+  if (window._camposTemp[id] !== undefined) return window._camposTemp[id];
+  return padrao === undefined ? '' : padrao;
+}
+window.valorCampo = valorCampo;
+
 function confirmarModalCampo() {
   var val = document.getElementById('modalCampoInput').value;
   window._valoresPendentes[window._modalCampoId] = val;
   fecharModal('modal-campo');
+  capturarTodosCamposVisiveis();
   if (window._modalCampoId.indexOf('periodo_') === 0) {
     var partes = window._modalCampoId.split('_');
     var sufixo = partes[partes.length - 1];
@@ -370,8 +385,10 @@ function cancelarEdicao(modulo) {
   window._editId[modulo] = null;
   window._editBuffer[modulo] = null;
   window._sel = {};
+  window._camposTemp = {};
   if (modulo === 'treino') window._treinoCamposTemp = {};
   if (MAPA_RERENDER_MODULO[modulo]) MAPA_RERENDER_MODULO[modulo]();
+  fecharModal('modal-form-' + modulo);
 }
 window.cancelarEdicao = cancelarEdicao;
 var MAPA_RERENDER_MODULO = {};
@@ -449,6 +466,8 @@ function filtrarPeriodo(arr, campoData, key) {
   for (var i = 0; i < arr.length; i++) if (dataNoPeriodo(arr[i][campoData], key)) out.push(arr[i]);
   return out;
 }
+var MODULOS_COM_REGISTRO = ['sono', 'treino', 'corpo', 'juntos', 'intimidade', 'saude', 'ciclo', 'alcool', 'biblia'];
+
 function tab(nome, el) {
   var secs = document.querySelectorAll('.sec');
   for (var i = 0; i < secs.length; i++) secs[i].classList.remove('on');
@@ -456,10 +475,13 @@ function tab(nome, el) {
   var tabs = document.querySelectorAll('.tab');
   for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove('on');
   el.classList.add('on');
+  window._abaAtual = nome;
+  var fab = document.getElementById('fabRegistrar');
+  if (fab) fab.style.display = MODULOS_COM_REGISTRO.indexOf(nome) > -1 ? 'block' : 'none';
 }
 window.tab = tab;
 
-function fecharModal(id) { document.getElementById(id).classList.remove('on'); }
+function fecharModal(id) { var el = document.getElementById(id); if (el) el.classList.remove('on'); }
 window.fecharModal = fecharModal;
 
 function abrirFotoAmpliada(url) {
@@ -470,8 +492,34 @@ window.abrirFotoAmpliada = abrirFotoAmpliada;
 function abrirModal(id) { document.getElementById(id).classList.add('on'); }
 window.abrirModal = abrirModal;
 
+function mostrarToast(msg) {
+  var t = document.getElementById('toastMsg');
+  if (!t) return;
+  t.textContent = msg;
+  t.style.opacity = '1';
+  t.style.transform = 'translateX(-50%) translateY(0)';
+  clearTimeout(window._toastTimeout);
+  window._toastTimeout = setTimeout(function () {
+    t.style.opacity = '0';
+    t.style.transform = 'translateX(-50%) translateY(20px)';
+  }, 1600);
+}
+window.mostrarToast = mostrarToast;
+
+function abrirModalRegistroAtual() {
+  var modulo = window._abaAtual;
+  if (!modulo) return;
+  abrirModal('modal-form-' + modulo);
+}
+window.abrirModalRegistroAtual = abrirModalRegistroAtual;
+
 // ===================== RENDER DISPATCHER =====================
 function renderAll() {
+  if (!window._abaAtual) {
+    window._abaAtual = 'sono';
+    var fabInit = document.getElementById('fabRegistrar');
+    if (fabInit) fabInit.style.display = 'block';
+  }
   renderTopbar();
   renderSono();
   renderTreino();
@@ -509,7 +557,10 @@ function renderSono() {
   var editando = window._editId.sono;
   var html = '';
   html += renderInsightSonoCard();
-  html += '<div class="card">';
+  html += renderIndoDormirCard();
+  html += '<div class="modal-bg" id="modal-form-sono">';
+  html += '<div class="modal">';
+  html += '<button class="modal-close" onclick="fecharModal(\'modal-form-sono\')">✕</button>';
   html += '<div class="card-title">😴 ' + (editando ? 'Editar registro de sono' : 'Registrar sono') + '</div>';
   html += '<div class="card-sub">Selecione quem e preencha os horários</div>';
   html += '<div class="field"><div class="quem-pick" id="sonoQuemPick">';
@@ -519,12 +570,12 @@ function renderSono() {
   html += '<div class="field"><label>Horário de dormir</label>' + campoModalHtml('sonoDormir', 'time', valorPendente('sonoDormir', eb('sono', 'dormir')), 'Horário de dormir', 'renderSono') + '</div>';
   html += '<div class="field"><label>Horário de acordar</label>' + campoModalHtml('sonoAcordar', 'time', valorPendente('sonoAcordar', eb('sono', 'acordar')), 'Horário de acordar', 'renderSono') + '</div>';
   html += '<div class="field"><label>Data (da noite de dormir)</label>' + campoModalHtml('sonoData', 'date', valorPendente('sonoData', eb('sono', 'data', hojeISO())), 'Data da noite de dormir', 'renderSono') + '</div>';
-  html += '<div class="field"><label>Despertares (número, sem contar banheiro)</label><input class="input" type="number" id="sonoDespertares" value="' + eb('sono', 'despertares', 0) + '"></div>';
-  html += '<div class="field"><label>Tempo total acordado durante a noite (min, opcional)</label><input class="input" type="number" id="sonoIntervalo" value="' + eb('sono', 'intervalo', 0) + '"></div>';
-  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="sonoObs">' + eb('sono', 'obs') + '</textarea></div>';
+  html += '<div class="field"><label>Despertares (número, sem contar banheiro)</label><input class="input" type="number" id="sonoDespertares" value="' + valorCampo('sonoDespertares', eb('sono', 'despertares', 0)) + '"></div>';
+  html += '<div class="field"><label>Tempo total acordado durante a noite (min, opcional)</label><input class="input" type="number" id="sonoIntervalo" value="' + valorCampo('sonoIntervalo', eb('sono', 'intervalo', 0)) + '"></div>';
+  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="sonoObs">' + valorCampo('sonoObs', eb('sono', 'obs')) + '</textarea></div>';
   html += '<button class="btn btn-primary" onclick="salvarSono()">' + (editando ? 'Salvar edição' : 'Salvar registro') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'sono\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div>';
+  html += '</div></div>';
 
   html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('sono') + '</div>';
   html += renderStatsSono();
@@ -532,7 +583,33 @@ function renderSono() {
   html += '<div class="card"><div class="card-title">Histórico</div><div id="sonoLista"></div></div>';
   el.innerHTML = html;
   renderListaSono();
+  if (editando) abrirModal('modal-form-sono');
 }
+
+function renderIndoDormirCard() {
+  var html = '<div class="card"><div class="card-title">😴 Indo dormir agora?</div>';
+  html += '<div class="card-sub">Um toque registra o horário de agora como início do sono de hoje</div>';
+  html += '<div class="quem-pick">';
+  html += '<button type="button" class="quem-btn q-tarcisio" onclick="registrarIndoDormir(\'tarcisio\')">👨 Tarcísio</button>';
+  html += '<button type="button" class="quem-btn q-aline" onclick="registrarIndoDormir(\'aline\')">👩 Aline</button>';
+  html += '</div></div>';
+  return html;
+}
+
+function registrarIndoDormir(quem) {
+  var agora = agoraHora();
+  if (!confirm('Registrar que ' + (quem === 'tarcisio' ? 'Tarcísio' : 'Aline') + ' foi dormir agora (' + agora + ')?')) return;
+  var hoje = hojeISO();
+  var arr = window.ST[quem].sono;
+  var reg = null;
+  for (var i = 0; i < arr.length; i++) if (arr[i].data === hoje) { reg = arr[i]; break; }
+  if (!reg) { reg = { id: uid(), data: hoje, despertares: 0, intervalo: 0, obs: '', registradoPor: window._userName || null }; arr.push(reg); }
+  reg.dormir = agora;
+  window.saveState();
+  mostrarToast('Boa noite, ' + (quem === 'tarcisio' ? 'Tarcísio' : 'Aline') + '! 😴');
+  renderSono();
+}
+window.registrarIndoDormir = registrarIndoDormir;
 
 function renderInsightSonoCard() {
   var html = '<div class="card ai-box"><div class="card-title">💡 Insight</div>';
@@ -632,6 +709,7 @@ function renderListaSono() {
 }
 
 function editarSono(quem, id) {
+  window._camposTemp = {};
   var arr = window.ST[quem].sono;
   var reg = null;
   for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { reg = arr[i]; break; }
@@ -672,8 +750,11 @@ function salvarSono() {
   window.ST[quem].sono.push(reg);
   window.saveState();
   window._sel = {};
+  window._camposTemp = {};
   limparValoresPendentes(['sonoDormir', 'sonoAcordar', 'sonoData']);
   renderSono();
+  fecharModal('modal-form-sono');
+  mostrarToast('Sono registrado ✅');
 }
 window.salvarSono = salvarSono;
 
@@ -704,7 +785,7 @@ function renderTreino() {
   var editando = window._editId.treino;
   var html = '';
   html += renderInsightTreinoCard();
-  html += '<div class="card"><div class="card-title">🏃 ' + (editando ? 'Editar treino' : 'Registrar atividade física') + '</div>';
+  html += '<div class="modal-bg" id="modal-form-treino"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-treino\')">✕</button><div class="card-title">🏃 ' + (editando ? 'Editar treino' : 'Registrar atividade física') + '</div>';
   html += '<div class="field"><div class="quem-pick">';
   html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('treinoQuem', 'tarcisio') + '" onclick="selectSingle(\'treinoQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
   html += '<button type="button" class="quem-btn q-aline' + pillOn('treinoQuem', 'aline') + '" onclick="selectSingle(\'treinoQuem\',\'aline\',this)">👩 Aline</button>';
@@ -728,10 +809,10 @@ function renderTreino() {
   html += '<button type="button" class="tipo-pill' + pillOn('treinoIntensidade', 'moderada') + '" onclick="selectSingle(\'treinoIntensidade\',\'moderada\',this)">Moderada</button>';
   html += '<button type="button" class="tipo-pill' + pillOn('treinoIntensidade', 'intensa') + '" onclick="selectSingle(\'treinoIntensidade\',\'intensa\',this)">Intensa</button>';
   html += '</div></div>';
-  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="treinoObs">' + eb('treino', 'obs') + '</textarea></div>';
+  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="treinoObs">' + valorCampo('treinoObs', eb('treino', 'obs')) + '</textarea></div>';
   html += '<button class="btn btn-primary" onclick="salvarTreino()">' + (editando ? 'Salvar edição' : 'Salvar treino') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'treino\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div>';
+  html += '</div></div>';
   html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('treino') + '</div>';
   html += renderStatsTreino();
   html += renderGraficoBarrasTreino();
@@ -739,6 +820,7 @@ function renderTreino() {
   html += '<div class="card"><div class="card-title">Histórico</div><div id="treinoLista"></div></div>';
   el.innerHTML = html;
   renderListaTreino();
+  if (editando) abrirModal('modal-form-treino');
 }
 
 function tipoTreinoLabel(v) {
@@ -822,6 +904,14 @@ function renderListaTreino() {
     html += '<div class="list-item"><div>';
     html += '<div class="li-main">' + quemLabel + ' — ' + tipoTreinoLabel(reg.tipo) + '</div>';
     html += '<div class="li-sub">' + fmtDate(reg.data) + ' · ' + reg.inicio + '–' + reg.fim + ' (' + minParaHoras(dur) + ') · ' + (reg.intensidade || '') + '</div>';
+    if (reg.tipo === 'corrida' && reg.distancia) {
+      var ritmo = calcRitmo(reg.distancia, dur);
+      html += '<div class="li-sub">🏃‍♂️ ' + fmt1(reg.distancia) + 'km';
+      if (ritmo !== null) html += ' · ' + formatarRitmo(ritmo);
+      if (reg.fcMedia) html += ' · ' + reg.fcMedia + 'bpm';
+      if (reg.calorias) html += ' · ' + reg.calorias + 'kcal';
+      html += '</div>';
+    }
     if (reg.obs) html += '<div class="li-sub">' + esc(reg.obs) + '</div>';
     html += '</div><div class="li-actions"><button onclick="editarTreino(\'' + reg._quem + '\',' + reg.id + ')">✏️</button><button onclick="excluirTreino(\'' + reg._quem + '\',' + reg.id + ')">🗑</button></div></div>';
   }
@@ -829,6 +919,7 @@ function renderListaTreino() {
 }
 
 function editarTreino(quem, id) {
+  window._camposTemp = {};
   var arr = window.ST[quem].treinos;
   var reg = null;
   for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { reg = arr[i]; break; }
@@ -875,8 +966,11 @@ function salvarTreino() {
   window.saveState();
   window._treinoCamposTemp = {};
   window._sel = {};
+  window._camposTemp = {};
   limparValoresPendentes(['treinoData', 'treinoInicio', 'treinoFim']);
   renderTreino();
+  fecharModal('modal-form-treino');
+  mostrarToast('Treino registrado ✅');
 }
 window.salvarTreino = salvarTreino;
 
@@ -917,7 +1011,7 @@ function renderJuntos() {
   var editando = window._editId.juntos;
   var html = '';
   html += renderInsightLazerCard();
-  html += '<div class="card"><div class="card-title">🎉 ' + (editando ? 'Editar evento de lazer' : 'Registrar tempo juntos') + '</div>';
+  html += '<div class="modal-bg" id="modal-form-juntos"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-juntos\')">✕</button><div class="card-title">🎉 ' + (editando ? 'Editar evento de lazer' : 'Registrar tempo juntos') + '</div>';
   html += '<div class="field"><label>Quem participou</label><div class="pill-row">';
   html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('juntosQuem', 'tarcisio') + '" onclick="selectSingle(\'juntosQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
   html += '<button type="button" class="quem-btn q-aline' + pillOn('juntosQuem', 'aline') + '" onclick="selectSingle(\'juntosQuem\',\'aline\',this)">👩 Aline</button>';
@@ -941,11 +1035,11 @@ function renderJuntos() {
     html += '</div></div>';
   }
   html += '<div class="field"><label>Data</label>' + campoModalHtml('juntosData', 'date', valorPendente('juntosData', eb('juntos', 'data', hojeISO())), 'Data do evento', 'renderJuntos') + '</div>';
-  html += '<div class="field"><label>Duração (min, opcional)</label><input class="input" type="number" id="juntosDuracao" value="' + eb('juntos', 'duracao') + '"></div>';
-  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="juntosObs">' + eb('juntos', 'obs') + '</textarea></div>';
+  html += '<div class="field"><label>Duração (min, opcional)</label><input class="input" type="number" id="juntosDuracao" value="' + valorCampo('juntosDuracao', eb('juntos', 'duracao')) + '"></div>';
+  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="juntosObs">' + valorCampo('juntosObs', eb('juntos', 'obs')) + '</textarea></div>';
   html += '<button class="btn btn-primary" onclick="salvarJuntos()">' + (editando ? 'Salvar edição' : 'Salvar registro') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'juntos\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div>';
+  html += '</div></div>';
   html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('juntos') + '</div>';
   html += renderStatsJuntos();
   html += renderGraficoBarrasLazer();
@@ -955,6 +1049,7 @@ function renderJuntos() {
   el.innerHTML = html;
   renderListaJuntos();
   renderListaViagens();
+  if (editando) abrirModal('modal-form-juntos');
 }
 
 function renderStatsJuntos() {
@@ -1009,6 +1104,7 @@ function renderListaJuntos() {
 }
 
 function editarJuntos(id) {
+  window._camposTemp = {};
   var arr = window.ST.juntos.momentos;
   var reg = null;
   for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { reg = arr[i]; break; }
@@ -1048,7 +1144,10 @@ function salvarJuntos() {
   window.saveState();
   limparValoresPendentes(['juntosData']);
   window._sel = {};
+  window._camposTemp = {};
   renderJuntos();
+  fecharModal('modal-form-juntos');
+  mostrarToast('Lazer registrado ✅');
 }
 window.salvarJuntos = salvarJuntos;
 
@@ -1228,16 +1327,12 @@ function renderIntimidade() {
   var fase = calcFaseCiclo(dataAtual, window.ST.aline.ciclos);
   var html = '';
   html += renderInsightIntimidadeCard();
-  html += '<div class="card"><div class="card-title">❤️ ' + (editando ? 'Editar encontro' : 'Registrar encontro') + '</div>';
+  html += '<div class="modal-bg" id="modal-form-intimidade"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-intimidade\')">✕</button><div class="card-title">❤️ ' + (editando ? 'Editar encontro' : 'Registrar encontro') + '</div>';
   html += '<div class="field"><label>Data e horário</label>' + campoModalHtml('intimDataHora', 'datetime-local', valorAtualDH, 'Data e horário do encontro', 'renderIntimidade') + '</div>';
   html += '<div class="field"><label>Iniciativa</label><div class="pill-row">';
   html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('intimIniciativa', 'tarcisio') + '" onclick="selectSingle(\'intimIniciativa\',\'tarcisio\',this)">👨 Tarcísio</button>';
   html += '<button type="button" class="quem-btn q-aline' + pillOn('intimIniciativa', 'aline') + '" onclick="selectSingle(\'intimIniciativa\',\'aline\',this)">👩 Aline</button>';
   html += '<button type="button" class="quem-btn q-juntos' + pillOn('intimIniciativa', 'mutuo') + '" onclick="selectSingle(\'intimIniciativa\',\'mutuo\',this)">👫 Mútuo</button>';
-  html += '</div></div>';
-  html += '<div class="field"><label>Consumado</label><div class="pill-row">';
-  html += '<button type="button" class="tipo-pill' + pillOn('intimConsumado', 'sim') + '" onclick="selectSingle(\'intimConsumado\',\'sim\',this)">✅ Sim</button>';
-  html += '<button type="button" class="tipo-pill' + pillOn('intimConsumado', 'nao') + '" onclick="selectSingle(\'intimConsumado\',\'nao\',this)">❌ Não</button>';
   html += '</div></div>';
   html += '<div class="field"><label>Local</label><div class="pill-row">';
   html += '<button type="button" class="tipo-pill' + pillOn('intimLocal', 'casa') + '" onclick="selectSingle(\'intimLocal\',\'casa\',this)">🏠 Casa</button>';
@@ -1253,10 +1348,10 @@ function renderIntimidade() {
   html += '<button type="button" class="tipo-pill' + pillOn('intimComodo', 'outro') + '" onclick="selectSingle(\'intimComodo\',\'outro\',this)">➕ Outro</button>';
   html += '</div></div>';
   if (fase) html += '<div class="li-sub">Fase do ciclo: ' + fase.emoji + ' ' + fase.fase + '</div>';
-  html += '<div class="field" style="margin-top:8px;"><textarea class="input" id="intimObs" placeholder="Observação (opcional)">' + eb('intimidade', 'obs') + '</textarea></div>';
+  html += '<div class="field" style="margin-top:8px;"><textarea class="input" id="intimObs" placeholder="Observação (opcional)">' + valorCampo('intimObs', eb('intimidade', 'obs')) + '</textarea></div>';
   html += '<button class="btn btn-primary" onclick="salvarIntimidade()">' + (editando ? 'Salvar edição' : 'Salvar') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'intimidade\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div>';
+  html += '</div></div>';
   html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('intimidade') + '</div>';
   html += renderStatsIntimidade();
   html += renderMetaIntimidadeCard();
@@ -1264,6 +1359,7 @@ function renderIntimidade() {
   html += '<div class="card"><div class="card-title">Histórico</div><div id="intimLista"></div></div>';
   el.innerHTML = html;
   renderListaIntimidade();
+  if (editando) abrirModal('modal-form-intimidade');
 }
 
 function renderStatsIntimidade() {
@@ -1338,13 +1434,13 @@ function renderListaIntimidade() {
 }
 
 function editarIntimidade(id) {
+  window._camposTemp = {};
   var arr = window.ST.intimidade.encontros;
   var reg = null;
   for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { reg = arr[i]; break; }
   if (!reg) return;
   window._sel = {};
   window._sel.intimIniciativa = reg.iniciativa;
-  window._sel.intimConsumado = reg.consumado;
   window._sel.intimLocal = reg.local;
   window._sel.intimComodo = reg.comodo;
   window._editId.intimidade = { id: id };
@@ -1356,17 +1452,16 @@ window.editarIntimidade = editarIntimidade;
 
 function salvarIntimidade() {
   var iniciativa = window._sel.intimIniciativa;
-  var consumado = window._sel.intimConsumado;
   var local = window._sel.intimLocal;
   var comodo = window._sel.intimComodo;
-  if (!iniciativa || !consumado || !local || !comodo) { alert('Preencha iniciativa, consumado, local e cômodo'); return; }
+  if (!iniciativa || !local || !comodo) { alert('Preencha iniciativa, local e cômodo'); return; }
   var editando = window._editId.intimidade;
   var dataHoraVal = valorPendente('intimDataHora', eb('intimidade', 'data', hojeISO()) + 'T' + eb('intimidade', 'hora', agoraHora())) || (hojeISO() + 'T' + agoraHora());
   var partesDH = dataHoraVal.split('T');
   var reg = {
     id: editando ? editando.id : uid(), data: partesDH[0] || hojeISO(),
     hora: partesDH[1] ? partesDH[1].substring(0, 5) : agoraHora(),
-    iniciativa: iniciativa, consumado: consumado, local: local, comodo: comodo,
+    iniciativa: iniciativa, consumado: 'sim', local: local, comodo: comodo,
     obs: document.getElementById('intimObs').value || ''
   };
   if (editando) {
@@ -1379,7 +1474,10 @@ function salvarIntimidade() {
   window.saveState();
   limparValoresPendentes(['intimDataHora']);
   window._sel = {};
+  window._camposTemp = {};
   renderIntimidade();
+  fecharModal('modal-form-intimidade');
+  mostrarToast('Registrado ✅');
 }
 window.salvarIntimidade = salvarIntimidade;
 
@@ -1410,7 +1508,7 @@ function renderSaude() {
   var editando = window._editId.saude;
   var html = '';
   html += renderInsightSaudeCard();
-  html += '<div class="card"><div class="card-title">🏥 ' + (editando ? 'Editar episódio de saúde' : 'Registrar episódio de saúde') + '</div>';
+  html += '<div class="modal-bg" id="modal-form-saude"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-saude\')">✕</button><div class="card-title">🏥 ' + (editando ? 'Editar episódio de saúde' : 'Registrar episódio de saúde') + '</div>';
   html += '<div class="field"><div class="quem-pick">';
   html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('saudeQuem', 'tarcisio') + '" onclick="selectSingle(\'saudeQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
   html += '<button type="button" class="quem-btn q-aline' + pillOn('saudeQuem', 'aline') + '" onclick="selectSingle(\'saudeQuem\',\'aline\',this)">👩 Aline</button>';
@@ -1422,10 +1520,10 @@ function renderSaude() {
   html += '<div class="field"><label>Fim (opcional)</label>' + campoModalHtml('saudeFim', 'date', valorPendente('saudeFim', eb('saude', 'fim')), 'Fim do episódio', 'renderSaude') + '</div>';
   html += '<div class="field"><label>Remédios</label><div id="remediosTempLista"></div>';
   html += '<button type="button" class="btn btn-ghost" onclick="abrirModal(\'modal-remedio\')">+ Adicionar remédio</button></div>';
-  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="saudeObs">' + eb('saude', 'obs') + '</textarea></div>';
+  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="saudeObs">' + valorCampo('saudeObs', eb('saude', 'obs')) + '</textarea></div>';
   html += '<button class="btn btn-primary" onclick="salvarSaude()">' + (editando ? 'Salvar edição' : 'Salvar episódio') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'saude\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div>';
+  html += '</div></div>';
   html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('saude') + '</div>';
   html += renderStatsSaude();
   html += renderPeriodosCard();
@@ -1436,6 +1534,7 @@ function renderSaude() {
   renderRemediosTemp();
   renderListaSaude();
   renderListaPeriodos();
+  if (editando) abrirModal('modal-form-saude');
 }
 
 var REMEDIOS_COMUNS = ['Dipirona', 'Vonau', 'Strepsils', 'Naproxeno', 'Allegra', 'Miosan', 'Ritalina', 'Rivotril'];
@@ -1533,6 +1632,7 @@ function renderListaSaude() {
 }
 
 function editarSaude(quem, id) {
+  window._camposTemp = {};
   var arr = window.ST[quem].doencas;
   var reg = null;
   for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { reg = arr[i]; break; }
@@ -1571,7 +1671,10 @@ function salvarSaude() {
   _remediosTemp = [];
   limparValoresPendentes(['saudeInicio', 'saudeFim']);
   window._sel = {};
+  window._camposTemp = {};
   renderSaude();
+  fecharModal('modal-form-saude');
+  mostrarToast('Episódio registrado ✅');
 }
 window.salvarSaude = salvarSaude;
 
@@ -1605,7 +1708,7 @@ function renderCiclo() {
   var editando = window._editId.ciclo;
   var html = '';
   html += renderInsightCicloCard();
-  html += '<div class="card"><div class="card-title">🌸 ' + (editando ? 'Editar ciclo' : 'Registrar novo ciclo') + '</div>';
+  html += '<div class="modal-bg" id="modal-form-ciclo"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-ciclo\')">✕</button><div class="card-title">🌸 ' + (editando ? 'Editar ciclo' : 'Registrar novo ciclo') + '</div>';
   html += '<div class="card-sub">Registre o início assim que a menstruação começar. Quando ela terminar, edite o mesmo registro e preencha o término.</div>';
   html += '<div class="field"><label>Início da menstruação</label>' + campoModalHtml('cicloData', 'date', valorPendente('cicloData', eb('ciclo', 'dataInicio', hojeISO())), 'Início da menstruação', 'renderCiclo') + '</div>';
   html += '<div class="field"><label>Término da menstruação (opcional)</label>' + campoModalHtml('cicloDataFim', 'date', valorPendente('cicloDataFim', eb('ciclo', 'dataFim')), 'Término da menstruação', 'renderCiclo') + '</div>';
@@ -1614,7 +1717,7 @@ function renderCiclo() {
   html += '</div></div>';
   html += '<button class="btn btn-primary" onclick="salvarCiclo()">' + (editando ? 'Salvar edição' : 'Salvar ciclo') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'ciclo\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div>';
+  html += '</div></div>';
 
   var fase = calcFaseCiclo(hojeISO(), window.ST.aline.ciclos);
   if (fase) {
@@ -1629,6 +1732,7 @@ function renderCiclo() {
   html += '<div class="card"><div class="card-title">Histórico de ciclos</div><div id="cicloLista"></div></div>';
   el.innerHTML = html;
   renderListaCiclo();
+  if (editando) abrirModal('modal-form-ciclo');
 }
 
 function renderEstimativasCiclo() {
@@ -1763,6 +1867,8 @@ function salvarCiclo() {
   window._sel = {};
   limparValoresPendentes(['cicloData', 'cicloDataFim']);
   renderCiclo();
+  fecharModal('modal-form-ciclo');
+  mostrarToast('Ciclo registrado ✅');
 }
 window.salvarCiclo = salvarCiclo;
 
@@ -1791,7 +1897,7 @@ function renderAlcool() {
   var editando = window._editId.alcool;
   var html = '';
   html += renderInsightAlcoolCard();
-  html += '<div class="card"><div class="card-title">🍺 ' + (editando ? 'Editar registro' : 'Registrar consumo') + '</div>';
+  html += '<div class="modal-bg" id="modal-form-alcool"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-alcool\')">✕</button><div class="card-title">🍺 ' + (editando ? 'Editar registro' : 'Registrar consumo') + '</div>';
   html += '<div class="field"><div class="quem-pick">';
   html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('alcoolQuem', 'tarcisio') + '" onclick="selectSingle(\'alcoolQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
   html += '<button type="button" class="quem-btn q-aline' + pillOn('alcoolQuem', 'aline') + '" onclick="selectSingle(\'alcoolQuem\',\'aline\',this)">👩 Aline</button>';
@@ -1801,7 +1907,7 @@ function renderAlcool() {
   for (var i = 0; i < TIPOS_BEBIDA.length; i++) html += '<button type="button" class="tipo-pill' + pillOn('alcoolBebida', TIPOS_BEBIDA[i].v) + '" onclick="selectSingle(\'alcoolBebida\',\'' + TIPOS_BEBIDA[i].v + '\',this)">' + TIPOS_BEBIDA[i].l + '</button>';
   html += '</div></div>';
   html += '<div class="row2">';
-  html += '<div class="field"><label>Quantidade</label><input class="input" type="number" id="alcoolQtd" value="' + eb('alcool', 'quantidade') + '"></div>';
+  html += '<div class="field"><label>Quantidade</label><input class="input" type="number" id="alcoolQtd" value="' + valorCampo('alcoolQtd', eb('alcool', 'quantidade')) + '"></div>';
   html += '<div class="field"><label>Unidade</label><div class="pill-row">';
   html += '<button type="button" class="tipo-pill' + pillOn('alcoolUnidade', 'doses') + '" onclick="selectSingle(\'alcoolUnidade\',\'doses\',this)">doses</button>';
   html += '<button type="button" class="tipo-pill' + pillOn('alcoolUnidade', 'tacas') + '" onclick="selectSingle(\'alcoolUnidade\',\'tacas\',this)">taças</button>';
@@ -1815,16 +1921,17 @@ function renderAlcool() {
   html += '<button type="button" class="tipo-pill' + pillMultiOn('alcoolAcomp', 'puro') + '" onclick="selectMulti(\'alcoolAcomp\',\'puro\',this)">Puro</button>';
   html += '</div></div>';
   html += '<div class="field"><label>Data e horário</label>' + campoModalHtml('alcoolDataHora', 'datetime-local', valorPendente('alcoolDataHora', eb('alcool', 'data', hojeISO()) + 'T' + eb('alcool', 'hora', agoraHora())), 'Data e horário do consumo', 'renderAlcool') + '</div>';
-  html += '<div class="field"><label>Contexto (opcional)</label><input class="input" id="alcoolContexto" placeholder="Onde foi, ocasião" value="' + eb('alcool', 'contexto') + '"></div>';
+  html += '<div class="field"><label>Contexto (opcional)</label><input class="input" id="alcoolContexto" placeholder="Onde foi, ocasião" value="' + valorCampo('alcoolContexto', eb('alcool', 'contexto')) + '"></div>';
   html += '<button class="btn btn-primary" onclick="salvarAlcool()">' + (editando ? 'Salvar edição' : 'Salvar registro') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'alcool\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div>';
+  html += '</div></div>';
   html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('alcool') + '</div>';
   html += renderStatsAlcool();
   html += renderGraficoBarrasAlcool();
   html += '<div class="card"><div class="card-title">Histórico</div><div id="alcoolLista"></div></div>';
   el.innerHTML = html;
   renderListaAlcool();
+  if (editando) abrirModal('modal-form-alcool');
 }
 
 function renderStatsAlcool() {
@@ -1875,6 +1982,7 @@ function renderListaAlcool() {
 }
 
 function editarAlcool(quemArmazenado, id) {
+  window._camposTemp = {};
   var arr = window.ST[quemArmazenado].alcool;
   var reg = null;
   for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { reg = arr[i]; break; }
@@ -1917,7 +2025,10 @@ function salvarAlcool() {
   window.saveState();
   limparValoresPendentes(['alcoolDataHora']);
   window._sel = {};
+  window._camposTemp = {};
   renderAlcool();
+  fecharModal('modal-form-alcool');
+  mostrarToast('Consumo registrado ✅');
 }
 window.salvarAlcool = salvarAlcool;
 
@@ -2341,7 +2452,7 @@ function renderBiblia() {
   var editando = window._editId.biblia;
   var html = '';
   html += renderInsightBibliaCard();
-  html += '<div class="card"><div class="card-title">📖 ' + (editando ? 'Editar leitura' : 'Registrar leitura') + '</div>';
+  html += '<div class="modal-bg" id="modal-form-biblia"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-biblia\')">✕</button><div class="card-title">📖 ' + (editando ? 'Editar leitura' : 'Registrar leitura') + '</div>';
   html += '<div class="field"><div class="quem-pick">';
   html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('bibliaQuem', 'tarcisio') + '" onclick="selectSingle(\'bibliaQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
   html += '<button type="button" class="quem-btn q-aline' + pillOn('bibliaQuem', 'aline') + '" onclick="selectSingle(\'bibliaQuem\',\'aline\',this)">👩 Aline</button>';
@@ -2349,19 +2460,20 @@ function renderBiblia() {
   html += '<button type="button" class="quem-btn q-juntos' + pillOn('bibliaQuem', 'familia') + '" onclick="selectSingle(\'bibliaQuem\',\'familia\',this)">👨‍👩‍👦‍👦 Família</button>';
   html += '</div></div>';
   html += '<div class="row2">';
-  html += '<div class="field"><label>Livro</label><input class="input" id="bibliaLivro" placeholder="Ex: Salmos" value="' + eb('biblia', 'livro') + '"></div>';
-  html += '<div class="field"><label>Capítulo(s)</label><input class="input" id="bibliaCapitulo" placeholder="Ex: 23 ou 1-3" value="' + eb('biblia', 'capitulo') + '"></div>';
+  html += '<div class="field"><label>Livro</label><input class="input" id="bibliaLivro" placeholder="Ex: Salmos" value="' + valorCampo('bibliaLivro', eb('biblia', 'livro')) + '"></div>';
+  html += '<div class="field"><label>Capítulo(s)</label><input class="input" id="bibliaCapitulo" placeholder="Ex: 23 ou 1-3" value="' + valorCampo('bibliaCapitulo', eb('biblia', 'capitulo')) + '"></div>';
   html += '</div>';
-  html += '<div class="field"><label>Versículo(s) (opcional)</label><input class="input" id="bibliaVersiculo" placeholder="Ex: 1-6" value="' + eb('biblia', 'versiculo') + '"></div>';
+  html += '<div class="field"><label>Versículo(s) (opcional)</label><input class="input" id="bibliaVersiculo" placeholder="Ex: 1-6" value="' + valorCampo('bibliaVersiculo', eb('biblia', 'versiculo')) + '"></div>';
   html += '<div class="field"><label>Data</label>' + campoModalHtml('bibliaData', 'date', valorPendente('bibliaData', eb('biblia', 'data', hojeISO())), 'Data da leitura', 'renderBiblia') + '</div>';
-  html += '<div class="field"><label>Reflexão / observação (opcional)</label><textarea class="input" id="bibliaObs">' + eb('biblia', 'obs') + '</textarea></div>';
+  html += '<div class="field"><label>Reflexão / observação (opcional)</label><textarea class="input" id="bibliaObs">' + valorCampo('bibliaObs', eb('biblia', 'obs')) + '</textarea></div>';
   html += '<button class="btn btn-primary" onclick="salvarBiblia()">' + (editando ? 'Salvar edição' : 'Salvar leitura') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'biblia\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div>';
+  html += '</div></div>';
   html += renderStatsBiblia();
   html += '<div class="card"><div class="card-title">Histórico</div><div id="bibliaLista"></div></div>';
   el.innerHTML = html;
   renderListaBiblia();
+  if (editando) abrirModal('modal-form-biblia');
 }
 
 function bibliaQuemLabel(v) {
@@ -2398,6 +2510,7 @@ function renderListaBiblia() {
 }
 
 function editarBiblia(id) {
+  window._camposTemp = {};
   var arr = window.ST.biblia.leituras;
   var reg = null;
   for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { reg = arr[i]; break; }
@@ -2434,7 +2547,10 @@ function salvarBiblia() {
   window.saveState();
   limparValoresPendentes(['bibliaData']);
   window._sel = {};
+  window._camposTemp = {};
   renderBiblia();
+  fecharModal('modal-form-biblia');
+  mostrarToast('Leitura registrada ✅');
 }
 window.salvarBiblia = salvarBiblia;
 
@@ -2494,7 +2610,8 @@ function renderCorpo() {
   var el = document.getElementById('sec-corpo');
   var editando = window._editId.corpo;
   var html = '';
-  html += '<div class="card"><div class="card-title">📏 ' + (editando ? 'Editar medição' : 'Registrar medição') + '</div>';
+  html += renderInsightPesoCard();
+  html += '<div class="modal-bg" id="modal-form-corpo"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-corpo\')">✕</button><div class="card-title">📏 ' + (editando ? 'Editar medição' : 'Registrar medição') + '</div>';
   html += '<div class="field"><div class="quem-pick">';
   html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('corpoQuem', 'tarcisio') + '" onclick="selectSingle(\'corpoQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
   html += '<button type="button" class="quem-btn q-aline' + pillOn('corpoQuem', 'aline') + '" onclick="selectSingle(\'corpoQuem\',\'aline\',this)">👩 Aline</button>';
@@ -2527,14 +2644,14 @@ function renderCorpo() {
   html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="corpoObs">' + valorCampoCorpo('corpoObs', eb('corpo', 'obs')) + '</textarea></div>';
   html += '<button class="btn btn-primary" onclick="salvarCorpo()">' + (editando ? 'Salvar edição' : 'Salvar medição') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicaoCorpo()" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div>';
+  html += '</div></div>';
 
-  html += renderInsightPesoCard();
   html += renderMetaPesoCard();
   html += renderGraficoCorpoCard();
   html += '<div class="card"><div class="card-title">Histórico</div><div id="corpoLista"></div></div>';
   el.innerHTML = html;
   renderListaCorpo();
+  if (editando) abrirModal('modal-form-corpo');
 }
 
 function ultimaAlturaCorpo(quem) {
@@ -2658,6 +2775,7 @@ function renderGraficoCorpoCard() {
     html += '<button type="button" class="tipo-pill' + (metrica === opcoes[i][0] ? ' on' : '') + '" onclick="setGraficoCorpoMetrica(\'' + opcoes[i][0] + '\')">' + opcoes[i][1] + '</button>';
   }
   html += '</div>';
+  html += renderFiltroPeriodoGrafico('corpo', 'renderCorpo');
 
   ['tarcisio', 'aline'].forEach(function (quem) {
     var arr = window.ST.corpo[quem].slice().sort(function (a, b) { return a.data < b.data ? -1 : 1; });
@@ -2671,6 +2789,7 @@ function renderGraficoCorpoCard() {
       else v = arr[i][metrica];
       if (v !== null && v !== undefined && v !== '') pontos.push({ x: arr[i].data, y: Number(v) });
     }
+    pontos = filtrarPontosPorPeriodoGrafico(pontos, 'corpo');
     var cor = quem === 'tarcisio' ? '#1A6B9A' : '#C2185B';
     var nomeLabel = quem === 'tarcisio' ? '👨 Tarcísio' : '👩 Aline';
     html += '<div class="card-sub" style="font-weight:700;color:var(--txt);margin-top:8px;">' + nomeLabel + '</div>';
@@ -2742,6 +2861,7 @@ function cancelarEdicaoCorpo() {
   limparFotosCorpoTemp();
   limparValoresPendentes(['corpoData']);
   renderCorpo();
+  fecharModal('modal-form-corpo');
 }
 window.cancelarEdicaoCorpo = cancelarEdicaoCorpo;
 
@@ -2795,6 +2915,8 @@ async function salvarCorpo() {
   limparValoresPendentes(['corpoData']);
   window._sel = {};
   renderCorpo();
+  fecharModal('modal-form-corpo');
+  mostrarToast('Medição registrada ✅');
 }
 window.salvarCorpo = salvarCorpo;
 
@@ -3217,6 +3339,61 @@ function renderInsightBibliaCard() {
 }
 
 // ===================== GRÁFICO DE BARRAS: SONO COMPARATIVO (últimos 7 dias) =====================
+// ===================== FILTRO DE PERÍODO GENÉRICO PARA GRÁFICOS (7 dias / Mês / Completo) =====================
+window._graficoPeriodo = window._graficoPeriodo || {};
+function getGraficoPeriodo(chave, padrao) {
+  if (!window._graficoPeriodo[chave]) window._graficoPeriodo[chave] = padrao || '7d';
+  return window._graficoPeriodo[chave];
+}
+function setGraficoPeriodo(chave, valor, callbackNome) {
+  window._graficoPeriodo[chave] = valor;
+  if (window[callbackNome]) window[callbackNome]();
+}
+window.setGraficoPeriodo = setGraficoPeriodo;
+
+function renderFiltroPeriodoGrafico(chave, callbackNome, padrao) {
+  var atual = getGraficoPeriodo(chave, padrao);
+  var opcoes = [['7d', '7 dias'], ['mes', 'Mês'], ['completo', 'Completo']];
+  var html = '<div class="period-pick" style="margin-bottom:8px;">';
+  for (var i = 0; i < opcoes.length; i++) {
+    html += '<button type="button" class="' + (atual === opcoes[i][0] ? 'on' : '') + '" onclick="setGraficoPeriodo(\'' + chave + '\',\'' + opcoes[i][0] + '\',\'' + callbackNome + '\')">' + opcoes[i][1] + '</button>';
+  }
+  html += '</div>';
+  return html;
+}
+
+var NOMES_MES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+// Gera intervalos (buckets) de acordo com o período: 7d = 1 dia cada, mês = 4 semanas, completo = 12 meses
+function gerarBucketsGrafico(periodo) {
+  var hoje = hojeISO();
+  var buckets = [];
+  if (periodo === '7d') {
+    for (var i = 6; i >= 0; i--) { var d = addDias(hoje, -i); buckets.push({ inicio: d, fim: d, rotulo: diaSemanaAbrev(d) }); }
+  } else if (periodo === 'mes') {
+    for (var s = 3; s >= 0; s--) { var fim = addDias(hoje, -s * 7); var inicio = addDias(fim, -6); buckets.push({ inicio: inicio, fim: fim, rotulo: fmtDateShort(inicio) }); }
+  } else {
+    for (var m = 11; m >= 0; m--) {
+      var ref = new Date(); ref.setDate(1); ref.setMonth(ref.getMonth() - m);
+      var anoM = ref.getFullYear(), mesM = ref.getMonth();
+      var inicioM = anoM + '-' + pad2(mesM + 1) + '-01';
+      var proxMes = new Date(anoM, mesM + 1, 1);
+      var fimM = addDias(proxMes.getFullYear() + '-' + pad2(proxMes.getMonth() + 1) + '-01', -1);
+      buckets.push({ inicio: inicioM, fim: fimM, rotulo: NOMES_MES_ABREV[mesM] });
+    }
+  }
+  return buckets;
+}
+
+// Filtra pontos {x:data, y:valor} de um gráfico de linha conforme o período selecionado
+function filtrarPontosPorPeriodoGrafico(pontos, chave) {
+  var periodo = getGraficoPeriodo(chave);
+  if (periodo === 'completo') return pontos;
+  var hoje = hojeISO();
+  var limiteDias = periodo === '7d' ? 6 : 29;
+  return pontos.filter(function (p) { var d = diffDias(p.x, hoje); return d >= 0 && d <= limiteDias; });
+}
+
 function diaSemanaAbrev(iso) {
   var dias = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   var d = new Date(iso + 'T00:00:00');
@@ -3224,98 +3401,76 @@ function diaSemanaAbrev(iso) {
 }
 
 function renderGraficoBarrasSono() {
-  var hoje = hojeISO();
-  var datas = [];
-  for (var i = 6; i >= 0; i--) datas.push(addDias(hoje, -i));
+  var periodo = getGraficoPeriodo('sono');
+  var buckets = gerarBucketsGrafico(periodo);
 
-  var valores = datas.map(function (d) {
-    var regT = null, regA = null;
-    for (var j = 0; j < window.ST.tarcisio.sono.length; j++) if (window.ST.tarcisio.sono[j].data === d) { regT = window.ST.tarcisio.sono[j]; break; }
-    for (var k = 0; k < window.ST.aline.sono.length; k++) if (window.ST.aline.sono[k].data === d) { regA = window.ST.aline.sono[k]; break; }
-    var minT = regT ? calcSonoReal(regT.dormir, regT.acordar, regT.intervalo) : null;
-    var minA = regA ? calcSonoReal(regA.dormir, regA.acordar, regA.intervalo) : null;
-    return { data: d, t: minT !== null ? minT / 60 : null, a: minA !== null ? minA / 60 : null };
+  var valores = buckets.map(function (b) {
+    var minsT = [], minsA = [];
+    for (var j = 0; j < window.ST.tarcisio.sono.length; j++) {
+      var r = window.ST.tarcisio.sono[j];
+      if (r.data >= b.inicio && r.data <= b.fim) { var v = calcSonoReal(r.dormir, r.acordar, r.intervalo); if (v !== null) minsT.push(v / 60); }
+    }
+    for (var k = 0; k < window.ST.aline.sono.length; k++) {
+      var r2 = window.ST.aline.sono[k];
+      if (r2.data >= b.inicio && r2.data <= b.fim) { var v2 = calcSonoReal(r2.dormir, r2.acordar, r2.intervalo); if (v2 !== null) minsA.push(v2 / 60); }
+    }
+    return { rotulo: b.rotulo, t: minsT.length ? media(minsT) : null, a: minsA.length ? media(minsA) : null };
   });
 
-  var max = 1;
-  for (var m = 0; m < valores.length; m++) {
-    if (valores[m].t && valores[m].t > max) max = valores[m].t;
-    if (valores[m].a && valores[m].a > max) max = valores[m].a;
-  }
-  max = Math.ceil(max);
-
-  var W = 340, H = 180, PAD_BOTTOM = 24, PAD_TOP = 10;
-  var slotW = (W - 20) / 7;
-  var barW = slotW * 0.35;
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;">';
-  for (var n = 0; n < valores.length; n++) {
-    var v = valores[n];
-    var slotX = 10 + n * slotW;
-    if (v.t !== null) {
-      var hT = (v.t / max) * (H - PAD_BOTTOM - PAD_TOP);
-      svg += '<rect x="' + slotX + '" y="' + (H - PAD_BOTTOM - hT) + '" width="' + barW + '" height="' + hT + '" fill="#1A6B9A" rx="3"/>';
-    }
-    if (v.a !== null) {
-      var hA = (v.a / max) * (H - PAD_BOTTOM - PAD_TOP);
-      svg += '<rect x="' + (slotX + barW + 3) + '" y="' + (H - PAD_BOTTOM - hA) + '" width="' + barW + '" height="' + hA + '" fill="#C2185B" rx="3"/>';
-    }
-    svg += '<text x="' + (slotX + barW) + '" y="' + (H - 6) + '" font-size="10" fill="var(--muted)" text-anchor="middle">' + diaSemanaAbrev(v.data) + '</text>';
-  }
-  svg += '</svg>';
-
-  var legenda = '<div style="display:flex;gap:16px;margin-bottom:8px;font-size:12px;">';
-  legenda += '<span style="display:flex;align-items:center;gap:4px;"><i style="width:10px;height:10px;background:#1A6B9A;border-radius:2px;display:inline-block;"></i>Tarcísio</span>';
-  legenda += '<span style="display:flex;align-items:center;gap:4px;"><i style="width:10px;height:10px;background:#C2185B;border-radius:2px;display:inline-block;"></i>Aline</span>';
-  legenda += '</div>';
-
-  return '<div class="card"><div class="card-title">📊 Sono comparativo (últimos 7 dias)</div>' + legenda + svg + '</div>';
+  var html = renderFiltroPeriodoGrafico('sono', 'renderSono');
+  html += renderBarrasDuasSeries(valores, '📊 Sono comparativo (média de horas)');
+  return html;
 }
 
-// ===================== GRÁFICO DE BARRAS: TREINO (minutos por dia, últimos 7 dias) =====================
+// ===================== GRÁFICO DE BARRAS: TREINO (minutos, com filtro de período) =====================
 function renderGraficoBarrasTreino() {
-  var hoje = hojeISO();
-  var datas = [];
-  for (var i = 6; i >= 0; i--) datas.push(addDias(hoje, -i));
+  var periodo = getGraficoPeriodo('treinoComp');
+  var buckets = gerarBucketsGrafico(periodo);
 
-  var valores = datas.map(function (d) {
+  var valores = buckets.map(function (b) {
     var minT = 0, minA = 0;
     for (var j = 0; j < window.ST.tarcisio.treinos.length; j++) {
-      if (window.ST.tarcisio.treinos[j].data === d) { var dt = calcDuracaoAtividade(window.ST.tarcisio.treinos[j].inicio, window.ST.tarcisio.treinos[j].fim); if (dt) minT += dt; }
+      var rt = window.ST.tarcisio.treinos[j];
+      if (rt.data >= b.inicio && rt.data <= b.fim) { var dt = calcDuracaoAtividade(rt.inicio, rt.fim); if (dt) minT += dt; }
     }
     for (var k = 0; k < window.ST.aline.treinos.length; k++) {
-      if (window.ST.aline.treinos[k].data === d) { var da = calcDuracaoAtividade(window.ST.aline.treinos[k].inicio, window.ST.aline.treinos[k].fim); if (da) minA += da; }
+      var ra = window.ST.aline.treinos[k];
+      if (ra.data >= b.inicio && ra.data <= b.fim) { var da = calcDuracaoAtividade(ra.inicio, ra.fim); if (da) minA += da; }
     }
-    return { data: d, t: minT || null, a: minA || null };
+    return { rotulo: b.rotulo, t: minT || null, a: minA || null };
   });
 
-  return renderBarrasDuasSeries(valores, '📊 Treino comparativo (últimos 7 dias)', 'min');
+  var html = renderFiltroPeriodoGrafico('treinoComp', 'renderTreino');
+  html += renderBarrasDuasSeries(valores, '📊 Treino comparativo (minutos)');
+  return html;
 }
 
-// ===================== GRÁFICO DE BARRAS: ÁLCOOL (doses por dia, últimos 7 dias) =====================
+// ===================== GRÁFICO DE BARRAS: ÁLCOOL (doses, com filtro de período) =====================
 function renderGraficoBarrasAlcool() {
-  var hoje = hojeISO();
-  var datas = [];
-  for (var i = 6; i >= 0; i--) datas.push(addDias(hoje, -i));
+  var periodo = getGraficoPeriodo('alcool');
+  var buckets = gerarBucketsGrafico(periodo);
 
-  var valores = datas.map(function (d) {
+  var valores = buckets.map(function (b) {
     var doseT = 0, doseA = 0;
-    for (var j = 0; j < window.ST.tarcisio.alcool.length; j++) if (window.ST.tarcisio.alcool[j].data === d) doseT += (window.ST.tarcisio.alcool[j].quantidade || 0);
-    for (var k = 0; k < window.ST.aline.alcool.length; k++) if (window.ST.aline.alcool[k].data === d) doseA += (window.ST.aline.alcool[k].quantidade || 0);
-    return { data: d, t: doseT || null, a: doseA || null };
+    for (var j = 0; j < window.ST.tarcisio.alcool.length; j++) { var rt = window.ST.tarcisio.alcool[j]; if (rt.data >= b.inicio && rt.data <= b.fim) doseT += (rt.quantidade || 0); }
+    for (var k = 0; k < window.ST.aline.alcool.length; k++) { var ra = window.ST.aline.alcool[k]; if (ra.data >= b.inicio && ra.data <= b.fim) doseA += (ra.quantidade || 0); }
+    return { rotulo: b.rotulo, t: doseT || null, a: doseA || null };
   });
 
-  return renderBarrasDuasSeries(valores, '📊 Álcool comparativo (últimos 7 dias)', 'doses');
+  var html = renderFiltroPeriodoGrafico('alcool', 'renderAlcool');
+  html += renderBarrasDuasSeries(valores, '📊 Álcool comparativo (doses)');
+  return html;
 }
 
-// Função genérica de barras agrupadas (2 séries) por dia da semana — reaproveitada por Treino e Álcool
-function renderBarrasDuasSeries(valores, titulo, unidade) {
+// Função genérica de barras agrupadas (2 séries) — reaproveitada por Sono, Treino e Álcool
+function renderBarrasDuasSeries(valores, titulo) {
   var max = 1;
   for (var m = 0; m < valores.length; m++) {
     if (valores[m].t && valores[m].t > max) max = valores[m].t;
     if (valores[m].a && valores[m].a > max) max = valores[m].a;
   }
   var W = 340, H = 180, PAD_BOTTOM = 24, PAD_TOP = 10;
-  var slotW = (W - 20) / 7;
+  var slotW = (W - 20) / valores.length;
   var barW = slotW * 0.35;
   var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;">';
   for (var n = 0; n < valores.length; n++) {
@@ -3329,7 +3484,7 @@ function renderBarrasDuasSeries(valores, titulo, unidade) {
       var hA = (v.a / max) * (H - PAD_BOTTOM - PAD_TOP);
       svg += '<rect x="' + (slotX + barW + 3) + '" y="' + (H - PAD_BOTTOM - hA) + '" width="' + barW + '" height="' + hA + '" fill="#C2185B" rx="3"/>';
     }
-    svg += '<text x="' + (slotX + barW) + '" y="' + (H - 6) + '" font-size="10" fill="var(--muted)" text-anchor="middle">' + diaSemanaAbrev(v.data) + '</text>';
+    svg += '<text x="' + (slotX + barW) + '" y="' + (H - 6) + '" font-size="9" fill="var(--muted)" text-anchor="middle">' + v.rotulo + '</text>';
   }
   svg += '</svg>';
 
@@ -3341,22 +3496,24 @@ function renderBarrasDuasSeries(valores, titulo, unidade) {
   return '<div class="card"><div class="card-title">' + titulo + '</div>' + legenda + svg + '</div>';
 }
 
-// ===================== GRÁFICO DE BARRAS: LAZER (eventos por semana, últimas 8 semanas) =====================
+// ===================== GRÁFICO DE BARRAS: LAZER (eventos, com filtro de período) =====================
 function renderGraficoBarrasLazer() {
-  var contagens = [];
-  for (var s = 7; s >= 0; s--) {
-    var ini = s * 7, fim = s * 7 + 6, total = 0;
+  var periodo = getGraficoPeriodo('lazer');
+  var buckets = gerarBucketsGrafico(periodo);
+
+  var contagens = buckets.map(function (b) {
+    var total = 0;
     for (var i = 0; i < window.ST.juntos.momentos.length; i++) {
-      var d = diffDias(window.ST.juntos.momentos[i].data, hojeISO());
-      if (d >= ini && d <= fim) total++;
+      var d = window.ST.juntos.momentos[i].data;
+      if (d >= b.inicio && d <= b.fim) total++;
     }
-    contagens.push({ rotulo: s === 0 ? 'Agora' : s + 'sem', valor: total });
-  }
+    return { rotulo: b.rotulo, valor: total };
+  });
   var max = 1;
   for (var m = 0; m < contagens.length; m++) if (contagens[m].valor > max) max = contagens[m].valor;
 
   var W = 340, H = 160, PAD_BOTTOM = 22, PAD_TOP = 10;
-  var slotW = (W - 20) / 8;
+  var slotW = (W - 20) / contagens.length;
   var barW = slotW * 0.55;
   var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;">';
   for (var n = 0; n < contagens.length; n++) {
@@ -3368,7 +3525,9 @@ function renderGraficoBarrasLazer() {
     svg += '<text x="' + (slotX + barW / 2) + '" y="' + (H - 6) + '" font-size="9" fill="var(--muted)" text-anchor="middle">' + v.rotulo + '</text>';
   }
   svg += '</svg>';
-  return '<div class="card"><div class="card-title">📊 Eventos de lazer por semana</div>' + svg + '</div>';
+  var html = renderFiltroPeriodoGrafico('lazer', 'renderJuntos');
+  html += '<div class="card"><div class="card-title">📊 Eventos de lazer</div>' + svg + '</div>';
+  return html;
 }
 
 // ===================== GRÁFICO DE LINHA: DURAÇÃO DOS CICLOS AO LONGO DO TEMPO =====================
@@ -3379,12 +3538,14 @@ function renderGraficoCicloCard() {
     html += '<div class="li-sub">Registre pelo menos 2 ciclos para ver o gráfico.</div></div>';
     return html;
   }
+  html += renderFiltroPeriodoGrafico('ciclo', 'renderCiclo', 'completo');
   var ord = ciclosOrdenados(ciclos);
   var pontos = [];
   for (var i = 0; i < ord.length; i++) {
     var info = infoCiclo(ord[i], ciclos);
     pontos.push({ x: ord[i].dataInicio, y: info.duracaoReal });
   }
+  pontos = filtrarPontosPorPeriodoGrafico(pontos, 'ciclo');
   html += renderGraficoLinha(pontos, '#9C7A54');
   html += '</div>';
   return html;
@@ -3462,8 +3623,16 @@ function setPerfCorridaPessoa(quem) {
 }
 window.setPerfCorridaPessoa = setPerfCorridaPessoa;
 
+window._perfCorridaMetrica = window._perfCorridaMetrica || 'ritmo';
+function setPerfCorridaMetrica(m) {
+  window._perfCorridaMetrica = m;
+  renderTreino();
+}
+window.setPerfCorridaMetrica = setPerfCorridaMetrica;
+
 function renderPerformanceCorridaCard() {
   var pessoa = window._perfCorridaPessoa;
+  var metrica = window._perfCorridaMetrica || 'ritmo';
   var nomeLabel = pessoa === 'tarcisio' ? 'Tarcísio' : 'Aline';
   var corridas = window.ST[pessoa].treinos.filter(function (t) { return t.tipo === 'corrida' && t.distancia; }).slice().sort(function (a, b) { return a.data < b.data ? -1 : 1; });
 
@@ -3479,16 +3648,11 @@ function renderPerformanceCorridaCard() {
   }
 
   var distanciaTotal = 0, melhorRitmo = null;
-  var pontos = [];
   for (var i = 0; i < corridas.length; i++) {
-    var c = corridas[i];
-    distanciaTotal += c.distancia;
-    var duracao = calcDuracaoAtividade(c.inicio, c.fim);
-    var ritmo = calcRitmo(c.distancia, duracao);
-    if (ritmo !== null) {
-      pontos.push({ x: c.data, y: ritmo });
-      if (melhorRitmo === null || ritmo < melhorRitmo) melhorRitmo = ritmo;
-    }
+    distanciaTotal += corridas[i].distancia;
+    var duracaoR = calcDuracaoAtividade(corridas[i].inicio, corridas[i].fim);
+    var ritmoR = calcRitmo(corridas[i].distancia, duracaoR);
+    if (ritmoR !== null && (melhorRitmo === null || ritmoR < melhorRitmo)) melhorRitmo = ritmoR;
   }
 
   html += '<div class="stat-grid">';
@@ -3496,10 +3660,88 @@ function renderPerformanceCorridaCard() {
   html += '<div class="stat-box"><div class="num">' + formatarRitmo(melhorRitmo) + '</div><div class="lbl">Melhor ritmo (recorde)</div></div>';
   html += '</div>';
 
-  html += '<div class="card-sub" style="font-weight:700;color:var(--txt);margin-top:12px;">Ritmo ao longo do tempo (min/km)</div>';
+  var opcoesMetrica = [['ritmo', 'Ritmo'], ['distancia', 'Distância'], ['calorias', 'Calorias'], ['fcMedia', 'FC média']];
+  html += '<div class="pill-row" style="margin-top:12px;margin-bottom:6px;">';
+  for (var o = 0; o < opcoesMetrica.length; o++) {
+    html += '<button type="button" class="tipo-pill' + (metrica === opcoesMetrica[o][0] ? ' on' : '') + '" onclick="setPerfCorridaMetrica(\'' + opcoesMetrica[o][0] + '\')">' + opcoesMetrica[o][1] + '</button>';
+  }
+  html += '</div>';
+  html += renderFiltroPeriodoGrafico('treinoPerf', 'renderTreino', 'completo');
+
+  var pontos = [];
+  for (var j = 0; j < corridas.length; j++) {
+    var c = corridas[j];
+    var v = null;
+    if (metrica === 'ritmo') { var dur = calcDuracaoAtividade(c.inicio, c.fim); v = calcRitmo(c.distancia, dur); }
+    else if (metrica === 'distancia') v = c.distancia;
+    else if (metrica === 'calorias') v = c.calorias || null;
+    else if (metrica === 'fcMedia') v = c.fcMedia || null;
+    if (v !== null && v !== undefined) pontos.push({ x: c.data, y: v });
+  }
+  pontos = filtrarPontosPorPeriodoGrafico(pontos, 'treinoPerf');
+
+  var rotulos = { ritmo: 'Ritmo (min/km)', distancia: 'Distância (km)', calorias: 'Calorias', fcMedia: 'FC média (bpm)' };
+  var formatadores = { ritmo: formatarRitmo, distancia: fmt1, calorias: fmt1, fcMedia: fmt1 };
+  html += '<div class="card-sub" style="font-weight:700;color:var(--txt);margin-top:6px;">' + rotulos[metrica] + ' ao longo do tempo</div>';
   var cor = pessoa === 'tarcisio' ? '#1A6B9A' : '#C2185B';
-  html += renderGraficoLinha(pontos, cor, formatarRitmo);
+  html += renderGraficoLinha(pontos, cor, formatadores[metrica]);
   html += '</div>';
   return html;
 }
-  
+
+// ===================== PROMPT INTELIGENTE DE SONO (ao abrir o app após 04:30) =====================
+window._promptSonoVerificadoNestaSessao = false;
+
+function verificarPromptSono() {
+  if (window._promptSonoVerificadoNestaSessao) return;
+  window._promptSonoVerificadoNestaSessao = true;
+  var quem = window._userQuem;
+  if (!quem || !window.ST || !window.ST[quem]) return;
+  var agora = new Date();
+  var minutosAgora = agora.getHours() * 60 + agora.getMinutes();
+  if (minutosAgora < 4 * 60 + 30) return;
+  var ontem = addDias(hojeISO(), -1);
+  var arr = window.ST[quem].sono;
+  var regOntem = null;
+  for (var i = 0; i < arr.length; i++) if (arr[i].data === ontem) { regOntem = arr[i]; break; }
+  if (regOntem && regOntem.acordar) return;
+  mostrarPromptSono(quem, regOntem ? regOntem.id : null);
+}
+window.verificarPromptSono = verificarPromptSono;
+
+function mostrarPromptSono(quem, regId) {
+  window._promptSonoQuem = quem;
+  window._promptSonoRegId = regId;
+  var arr = window.ST[quem].sono;
+  var reg = null;
+  if (regId) for (var i = 0; i < arr.length; i++) if (arr[i].id === regId) { reg = arr[i]; break; }
+  var html = '';
+  html += '<div class="field" style="text-align:left;"><label>Horário que foi dormir (ontem)</label>' + campoModalHtml('promptSonoDormir', 'time', valorPendente('promptSonoDormir', reg ? reg.dormir : ''), 'Horário de dormir', 'atualizarPromptSono') + '</div>';
+  html += '<button class="btn btn-primary" style="margin-top:10px;width:100%;" onclick="confirmarPromptSono()">✅ Acordei agora</button>';
+  html += '<button class="btn btn-ghost" style="margin-top:8px;width:100%;" onclick="fecharModal(\'modal-prompt-sono\')">Agora não</button>';
+  document.getElementById('promptSonoConteudo').innerHTML = html;
+  abrirModal('modal-prompt-sono');
+}
+function atualizarPromptSono() {
+  mostrarPromptSono(window._promptSonoQuem, window._promptSonoRegId);
+}
+window.atualizarPromptSono = atualizarPromptSono;
+
+function confirmarPromptSono() {
+  var quem = window._promptSonoQuem;
+  var dormir = valorPendente('promptSonoDormir', '');
+  var agora = agoraHora();
+  var ontem = addDias(hojeISO(), -1);
+  var arr = window.ST[quem].sono;
+  var reg = null;
+  if (window._promptSonoRegId) { for (var i = 0; i < arr.length; i++) if (arr[i].id === window._promptSonoRegId) { reg = arr[i]; break; } }
+  if (!reg) { reg = { id: uid(), data: ontem, despertares: 0, intervalo: 0, obs: '', registradoPor: window._userName || null }; arr.push(reg); }
+  if (dormir) reg.dormir = dormir;
+  reg.acordar = agora;
+  window.saveState();
+  limparValoresPendentes(['promptSonoDormir']);
+  fecharModal('modal-prompt-sono');
+  mostrarToast('Bom dia! Sono registrado ☀️');
+  renderAll();
+}
+window.confirmarPromptSono = confirmarPromptSono;
