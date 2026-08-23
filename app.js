@@ -468,6 +468,27 @@ function filtrarPeriodo(arr, campoData, key) {
 }
 var MODULOS_COM_REGISTRO = ['sono', 'treino', 'corpo', 'juntos', 'intimidade', 'saude', 'ciclo', 'alcool', 'biblia'];
 
+// ===================== PROTEÇÃO CONTRA GESTO DE "VOLTAR" DO NAVEGADOR FECHANDO OS POPUPS =====================
+// No iPhone, arrastar da borda da tela pra voltar pode navegar a página inteira e fechar todos os popups sem querer.
+// Isso "prende" o botão/gesto de voltar: se algum popup estiver aberto, ele só fecha o popup em vez de sair da página.
+var ORDEM_MODAIS_PARA_VOLTAR = ['modal-campo', 'modal-remedio', 'modal-foto', 'modal-referencia', 'modal-prompt-sono'];
+MODULOS_COM_REGISTRO.forEach(function (m) { ORDEM_MODAIS_PARA_VOLTAR.push('modal-form-' + m); });
+
+function inicializarProtecaoVoltar() {
+  if (typeof history === 'undefined' || !history.pushState) return;
+  history.pushState({ rotinaCasalTrap: true }, '', location.href);
+  window.addEventListener('popstate', function () {
+    var fechouAlgum = false;
+    for (var i = 0; i < ORDEM_MODAIS_PARA_VOLTAR.length; i++) {
+      if (modalEstaAberto(ORDEM_MODAIS_PARA_VOLTAR[i])) { fecharModal(ORDEM_MODAIS_PARA_VOLTAR[i]); fechouAlgum = true; break; }
+    }
+    history.pushState({ rotinaCasalTrap: true }, '', location.href);
+  });
+}
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  inicializarProtecaoVoltar();
+}
+
 function tab(nome, el) {
   var secs = document.querySelectorAll('.sec');
   for (var i = 0; i < secs.length; i++) secs[i].classList.remove('on');
@@ -491,6 +512,12 @@ function abrirFotoAmpliada(url) {
 window.abrirFotoAmpliada = abrirFotoAmpliada;
 function abrirModal(id) { document.getElementById(id).classList.add('on'); }
 window.abrirModal = abrirModal;
+
+function modalEstaAberto(id) {
+  var el = document.getElementById(id);
+  return !!(el && el.classList.contains('on'));
+}
+window.modalEstaAberto = modalEstaAberto;
 
 function mostrarToast(msg) {
   var t = document.getElementById('toastMsg');
@@ -553,6 +580,7 @@ function renderTopbar() {
 
 // ===================== SONO =====================
 function renderSono() {
+  var modalAbertoAntes_renderSono = modalEstaAberto('modal-form-sono');
   var el = document.getElementById('sec-sono');
   var editando = window._editId.sono;
   var html = '';
@@ -583,7 +611,7 @@ function renderSono() {
   html += '<div class="card"><div class="card-title">Histórico</div><div id="sonoLista"></div></div>';
   el.innerHTML = html;
   renderListaSono();
-  if (editando) abrirModal('modal-form-sono');
+  if (editando || modalAbertoAntes_renderSono) abrirModal('modal-form-sono');
 }
 
 function renderIndoDormirCard() {
@@ -781,6 +809,7 @@ var TIPOS_TREINO = [
 ];
 
 function renderTreino() {
+  var modalAbertoAntes_renderTreino = modalEstaAberto('modal-form-treino');
   var el = document.getElementById('sec-treino');
   var editando = window._editId.treino;
   var html = '';
@@ -820,7 +849,7 @@ function renderTreino() {
   html += '<div class="card"><div class="card-title">Histórico</div><div id="treinoLista"></div></div>';
   el.innerHTML = html;
   renderListaTreino();
-  if (editando) abrirModal('modal-form-treino');
+  if (editando || modalAbertoAntes_renderTreino) abrirModal('modal-form-treino');
 }
 
 function tipoTreinoLabel(v) {
@@ -1007,6 +1036,7 @@ function tipoJuntosLabel(v) {
 }
 
 function renderJuntos() {
+  var modalAbertoAntes_renderJuntos = modalEstaAberto('modal-form-juntos');
   var el = document.getElementById('sec-juntos');
   var editando = window._editId.juntos;
   var html = '';
@@ -1049,7 +1079,7 @@ function renderJuntos() {
   el.innerHTML = html;
   renderListaJuntos();
   renderListaViagens();
-  if (editando) abrirModal('modal-form-juntos');
+  if (editando || modalAbertoAntes_renderJuntos) abrirModal('modal-form-juntos');
 }
 
 function renderStatsJuntos() {
@@ -1320,6 +1350,7 @@ window.excluirJuntos = excluirJuntos;
 
 // ===================== INTIMIDADE =====================
 function renderIntimidade() {
+  var modalAbertoAntes_renderIntimidade = modalEstaAberto('modal-form-intimidade');
   var el = document.getElementById('sec-intimidade');
   var editando = window._editId.intimidade;
   var valorAtualDH = valorPendente('intimDataHora', eb('intimidade', 'data', hojeISO()) + 'T' + eb('intimidade', 'hora', agoraHora()));
@@ -1359,7 +1390,7 @@ function renderIntimidade() {
   html += '<div class="card"><div class="card-title">Histórico</div><div id="intimLista"></div></div>';
   el.innerHTML = html;
   renderListaIntimidade();
-  if (editando) abrirModal('modal-form-intimidade');
+  if (editando || modalAbertoAntes_renderIntimidade) abrirModal('modal-form-intimidade');
 }
 
 function renderStatsIntimidade() {
@@ -1504,6 +1535,7 @@ function tipoSaudeLabel(v) { for (var i = 0; i < TIPOS_SAUDE.length; i++) if (TI
 var _remediosTemp = [];
 
 function renderSaude() {
+  var modalAbertoAntes_renderSaude = modalEstaAberto('modal-form-saude');
   var el = document.getElementById('sec-saude');
   var editando = window._editId.saude;
   var html = '';
@@ -1534,7 +1566,7 @@ function renderSaude() {
   renderRemediosTemp();
   renderListaSaude();
   renderListaPeriodos();
-  if (editando) abrirModal('modal-form-saude');
+  if (editando || modalAbertoAntes_renderSaude) abrirModal('modal-form-saude');
 }
 
 var REMEDIOS_COMUNS = ['Dipirona', 'Vonau', 'Strepsils', 'Naproxeno', 'Allegra', 'Miosan', 'Ritalina', 'Rivotril'];
@@ -1704,6 +1736,7 @@ function irParaMesAtualCiclo() {
 window.irParaMesAtualCiclo = irParaMesAtualCiclo;
 
 function renderCiclo() {
+  var modalAbertoAntes_renderCiclo = modalEstaAberto('modal-form-ciclo');
   var el = document.getElementById('sec-ciclo');
   var editando = window._editId.ciclo;
   var html = '';
@@ -1732,7 +1765,7 @@ function renderCiclo() {
   html += '<div class="card"><div class="card-title">Histórico de ciclos</div><div id="cicloLista"></div></div>';
   el.innerHTML = html;
   renderListaCiclo();
-  if (editando) abrirModal('modal-form-ciclo');
+  if (editando || modalAbertoAntes_renderCiclo) abrirModal('modal-form-ciclo');
 }
 
 function renderEstimativasCiclo() {
@@ -1893,6 +1926,7 @@ var TIPOS_BEBIDA = [
 function tipoBebidaLabel(v) { for (var i = 0; i < TIPOS_BEBIDA.length; i++) if (TIPOS_BEBIDA[i].v === v) return TIPOS_BEBIDA[i].l; return v; }
 
 function renderAlcool() {
+  var modalAbertoAntes_renderAlcool = modalEstaAberto('modal-form-alcool');
   var el = document.getElementById('sec-alcool');
   var editando = window._editId.alcool;
   var html = '';
@@ -1931,7 +1965,7 @@ function renderAlcool() {
   html += '<div class="card"><div class="card-title">Histórico</div><div id="alcoolLista"></div></div>';
   el.innerHTML = html;
   renderListaAlcool();
-  if (editando) abrirModal('modal-form-alcool');
+  if (editando || modalAbertoAntes_renderAlcool) abrirModal('modal-form-alcool');
 }
 
 function renderStatsAlcool() {
@@ -2447,6 +2481,7 @@ window.gerarResumoIA = gerarResumoIA;
 
 // ===================== LEITURA DA BÍBLIA =====================
 function renderBiblia() {
+  var modalAbertoAntes_renderBiblia = modalEstaAberto('modal-form-biblia');
   var el = document.getElementById('sec-biblia');
   if (!el) return;
   var editando = window._editId.biblia;
@@ -2473,7 +2508,7 @@ function renderBiblia() {
   html += '<div class="card"><div class="card-title">Histórico</div><div id="bibliaLista"></div></div>';
   el.innerHTML = html;
   renderListaBiblia();
-  if (editando) abrirModal('modal-form-biblia');
+  if (editando || modalAbertoAntes_renderBiblia) abrirModal('modal-form-biblia');
 }
 
 function bibliaQuemLabel(v) {
@@ -2607,6 +2642,7 @@ function valorCampoCorpo(id, padrao) {
 }
 
 function renderCorpo() {
+  var modalAbertoAntes_renderCorpo = modalEstaAberto('modal-form-corpo');
   var el = document.getElementById('sec-corpo');
   var editando = window._editId.corpo;
   var html = '';
@@ -2651,7 +2687,7 @@ function renderCorpo() {
   html += '<div class="card"><div class="card-title">Histórico</div><div id="corpoLista"></div></div>';
   el.innerHTML = html;
   renderListaCorpo();
-  if (editando) abrirModal('modal-form-corpo');
+  if (editando || modalAbertoAntes_renderCorpo) abrirModal('modal-form-corpo');
 }
 
 function ultimaAlturaCorpo(quem) {
