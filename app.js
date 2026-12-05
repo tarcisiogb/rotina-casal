@@ -1521,6 +1521,45 @@ var TIPOS_BEBIDA = [
   { v: 'caipirinha', l: '🍈 Caipirinha' }, { v: 'old_fashioned', l: '🥃 Old Fashioned' },
   { v: 'outro', l: '🫧 Outro' }
 ];
+var NIVEIS_ALCOOL = [
+  { v: 'pouco', l: 'Pouco', d: '1 a 2', dose: 1.5 },
+  { v: 'medio', l: 'Médio', d: '2 a 4', dose: 3 },
+  { v: 'muito', l: 'Muito', d: '4 a 6', dose: 5 },
+  { v: 'exagerado', l: 'Exagerado', d: 'mais de 6', dose: 8 }
+];
+var PERIODOS_DIA = [
+  { v: 'manha', l: '🌅 Manhã' }, { v: 'tarde', l: '☀️ Tarde' },
+  { v: 'noite', l: '🌙 Noite' }, { v: 'madrugada', l: '🌌 Madrugada' }
+];
+function nivelAlcoolDe(reg) {
+  if (reg.nivel) return reg.nivel;
+  var q = reg.quantidade || 0;
+  if (q <= 0) return null;
+  if (q <= 2) return 'pouco';
+  if (q <= 4) return 'medio';
+  if (q <= 6) return 'muito';
+  return 'exagerado';
+}
+function nivelAlcoolInfo(v) { for (var i = 0; i < NIVEIS_ALCOOL.length; i++) if (NIVEIS_ALCOOL[i].v === v) return NIVEIS_ALCOOL[i]; return null; }
+function dosesAlcool(reg) {
+  if (reg.nivel) { var n = nivelAlcoolInfo(reg.nivel); return n ? n.dose : 0; }
+  return reg.quantidade || 0;
+}
+function periodoDiaDe(reg) {
+  if (reg.periodo) return reg.periodo;
+  if (!reg.hora) return null;
+  var h = parseInt(reg.hora.substring(0, 2), 10);
+  if (isNaN(h)) return null;
+  if (h < 6) return 'madrugada';
+  if (h < 12) return 'manha';
+  if (h < 18) return 'tarde';
+  return 'noite';
+}
+function periodoDiaLabel(v) { for (var i = 0; i < PERIODOS_DIA.length; i++) if (PERIODOS_DIA[i].v === v) return PERIODOS_DIA[i].l; return ''; }
+function periodoAtualDia() {
+  var h = new Date().getHours();
+  return h < 6 ? 'madrugada' : h < 12 ? 'manha' : h < 18 ? 'tarde' : 'noite';
+}
 function tipoBebidaLabel(v) { for (var i = 0; i < TIPOS_BEBIDA.length; i++) if (TIPOS_BEBIDA[i].v === v) return TIPOS_BEBIDA[i].l; return v; }
 
 function renderAlcool() {
@@ -1538,21 +1577,19 @@ function renderAlcool() {
   html += '<div class="field"><label>Bebida</label><div class="pill-row">';
   for (var i = 0; i < TIPOS_BEBIDA.length; i++) html += '<button type="button" class="tipo-pill' + pillOn('alcoolBebida', TIPOS_BEBIDA[i].v) + '" onclick="selectSingle(\'alcoolBebida\',\'' + TIPOS_BEBIDA[i].v + '\',this)">' + TIPOS_BEBIDA[i].l + '</button>';
   html += '</div></div>';
-  html += '<div class="row2">';
-  html += '<div class="field"><label>Quantidade</label><input class="input" type="number" id="alcoolQtd" value="' + valorCampo('alcoolQtd', eb('alcool', 'quantidade')) + '"></div>';
-  html += '<div class="field"><label>Unidade</label><div class="pill-row">';
-  html += '<button type="button" class="tipo-pill' + pillOn('alcoolUnidade', 'doses') + '" onclick="selectSingle(\'alcoolUnidade\',\'doses\',this)">doses</button>';
-  html += '<button type="button" class="tipo-pill' + pillOn('alcoolUnidade', 'tacas') + '" onclick="selectSingle(\'alcoolUnidade\',\'tacas\',this)">taças</button>';
-  html += '<button type="button" class="tipo-pill' + pillOn('alcoolUnidade', 'latas') + '" onclick="selectSingle(\'alcoolUnidade\',\'latas\',this)">latas</button>';
-  html += '<button type="button" class="tipo-pill' + pillOn('alcoolUnidade', 'garrafas') + '" onclick="selectSingle(\'alcoolUnidade\',\'garrafas\',this)">garrafas</button>';
-  html += '</div></div></div>';
+  html += '<div class="field"><label>Quantidade (copos/doses/unidades)</label><div class="pill-row">';
+  for (var ni = 0; ni < NIVEIS_ALCOOL.length; ni++) html += '<button type="button" class="tipo-pill' + pillOn('alcoolNivel', NIVEIS_ALCOOL[ni].v) + '" onclick="selectSingle(\'alcoolNivel\',\'' + NIVEIS_ALCOOL[ni].v + '\',this)">' + NIVEIS_ALCOOL[ni].l + ' <small style="opacity:.7;">(' + NIVEIS_ALCOOL[ni].d + ')</small></button>';
+  html += '</div></div>';
   html += '<div class="field"><label>Acompanhamento</label><div class="pill-row">';
   html += '<button type="button" class="tipo-pill' + pillMultiOn('alcoolAcomp', 'energetico') + '" onclick="selectMulti(\'alcoolAcomp\',\'energetico\',this)">Energético</button>';
   html += '<button type="button" class="tipo-pill' + pillMultiOn('alcoolAcomp', 'refrigerante') + '" onclick="selectMulti(\'alcoolAcomp\',\'refrigerante\',this)">Refrigerante</button>';
   html += '<button type="button" class="tipo-pill' + pillMultiOn('alcoolAcomp', 'suco') + '" onclick="selectMulti(\'alcoolAcomp\',\'suco\',this)">Suco</button>';
   html += '<button type="button" class="tipo-pill' + pillMultiOn('alcoolAcomp', 'puro') + '" onclick="selectMulti(\'alcoolAcomp\',\'puro\',this)">Puro</button>';
   html += '</div></div>';
-  html += '<div class="field"><label>Data e horário</label>' + campoModalHtml('alcoolDataHora', 'datetime-local', valorPendente('alcoolDataHora', eb('alcool', 'data', hojeISO()) + 'T' + eb('alcool', 'hora', agoraHora())), 'Data e horário do consumo', 'renderAlcool') + '</div>';
+  html += '<div class="field"><label>Data</label>' + campoModalHtml('alcoolData', 'date', valorPendente('alcoolData', eb('alcool', 'data', hojeISO())), 'Data do consumo', 'renderAlcool') + '</div>';
+  html += '<div class="field"><label>Período do dia</label><div class="pill-row">';
+  for (var pi = 0; pi < PERIODOS_DIA.length; pi++) html += '<button type="button" class="tipo-pill' + pillOn('alcoolPeriodo', PERIODOS_DIA[pi].v) + '" onclick="selectSingle(\'alcoolPeriodo\',\'' + PERIODOS_DIA[pi].v + '\',this)">' + PERIODOS_DIA[pi].l + '</button>';
+  html += '</div></div>';
   html += '<div class="field"><label>Contexto (opcional)</label><input class="input" id="alcoolContexto" placeholder="Onde foi, ocasião" value="' + valorCampo('alcoolContexto', eb('alcool', 'contexto')) + '"></div>';
   html += '<button class="btn btn-primary" onclick="salvarAlcool()">' + (editando ? 'Salvar edição' : 'Salvar registro') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'alcool\')" style="margin-top:8px;">Cancelar edição</button>';
@@ -1581,14 +1618,14 @@ function renderStatsAlcool() {
     var tv = todos[j].bebida || 'outro';
     if (!porTipo[tv]) porTipo[tv] = { contagem: 0, quantidade: 0 };
     porTipo[tv].contagem++;
-    porTipo[tv].quantidade += (todos[j].quantidade || 0);
+    porTipo[tv].quantidade += dosesAlcool(todos[j]);
   }
-  html += '<div class="card"><div class="card-title">Por tipo de bebida</div><table class="tbl"><tr><th>Bebida</th><th>Registros</th><th>Quantidade total</th></tr>';
+  html += '<div class="card"><div class="card-title">Por tipo de bebida</div><table class="tbl"><tr><th>Bebida</th><th>Registros</th><th>Doses (aprox.)</th></tr>';
   for (var k = 0; k < TIPOS_BEBIDA.length; k++) {
     var tv2 = TIPOS_BEBIDA[k].v;
     var c = porTipo[tv2];
     if (c.contagem === 0) continue;
-    html += '<tr><td>' + tipoBebidaLabel(tv2) + '</td><td>' + c.contagem + '</td><td>' + c.quantidade + '</td></tr>';
+    html += '<tr><td>' + tipoBebidaLabel(tv2) + '</td><td>' + c.contagem + '</td><td>' + fmt1(c.quantidade) + '</td></tr>';
   }
   html += '</table></div>';
   return html;
@@ -1606,7 +1643,7 @@ function renderListaAlcool() {
     var reg = todos[k];
     html += '<div class="list-item"><div>';
     html += '<div class="li-main">' + (quemLabelMap[reg._quem] || quemLabelMap[reg.quem]) + ' — ' + tipoBebidaLabel(reg.bebida) + '</div>';
-    html += '<div class="li-sub">' + fmtDate(reg.data) + ' · ' + (reg.quantidade || '') + ' ' + (reg.unidade || '') + '</div>';
+    html += '<div class="li-sub">' + fmtDate(reg.data) + (periodoDiaDe(reg) ? ' · ' + periodoDiaLabel(periodoDiaDe(reg)) : '') + (nivelAlcoolDe(reg) ? ' · ' + nivelAlcoolInfo(nivelAlcoolDe(reg)).l : '') + '</div>';
     if (reg.contexto) html += '<div class="li-sub">' + esc(reg.contexto) + '</div>';
     html += '</div><div class="li-actions"><button onclick="editarAlcool(\'' + reg._quem + '\',' + reg.id + ')">✏️</button><button onclick="excluirAlcool(\'' + reg._quem + '\',' + reg.id + ')">🗑</button></div></div>';
   }
@@ -1622,11 +1659,12 @@ function editarAlcool(quemArmazenado, id) {
   window._sel = {};
   window._sel.alcoolQuem = reg.quem || quemArmazenado;
   window._sel.alcoolBebida = reg.bebida;
-  window._sel.alcoolUnidade = reg.unidade;
+  window._sel.alcoolNivel = nivelAlcoolDe(reg);
+  window._sel.alcoolPeriodo = periodoDiaDe(reg);
   window._sel.alcoolAcomp = (reg.acompanhamento || []).slice();
   window._editId.alcool = { quem: quemArmazenado, id: id };
-  window._editBuffer.alcool = { data: reg.data, hora: reg.hora, quantidade: reg.quantidade, contexto: reg.contexto };
-  limparValoresPendentes(['alcoolDataHora']);
+  window._editBuffer.alcool = { data: reg.data, contexto: reg.contexto };
+  limparValoresPendentes(['alcoolData']);
   renderAlcool();
 }
 window.editarAlcool = editarAlcool;
@@ -1636,13 +1674,13 @@ function salvarAlcool() {
   var bebida = window._sel.alcoolBebida;
   if (!quem || !bebida) { alert('Selecione quem e a bebida'); return; }
   var editando = window._editId.alcool;
-  var dataHoraVal = valorPendente('alcoolDataHora', eb('alcool', 'data', hojeISO()) + 'T' + eb('alcool', 'hora', agoraHora())) || (hojeISO() + 'T' + agoraHora());
-  var partesDH = dataHoraVal.split('T');
+  var nivel = window._sel.alcoolNivel;
+  if (!nivel) { alert('Selecione a quantidade'); return; }
+  var dataVal = valorPendente('alcoolData', eb('alcool', 'data', hojeISO())) || hojeISO();
   var reg = {
-    id: editando ? editando.id : uid(), data: partesDH[0] || hojeISO(),
-    hora: partesDH[1] ? partesDH[1].substring(0, 5) : agoraHora(),
-    bebida: bebida, quantidade: Number(document.getElementById('alcoolQtd').value) || 0,
-    unidade: window._sel.alcoolUnidade || 'doses', acompanhamento: window._sel.alcoolAcomp || [],
+    id: editando ? editando.id : uid(), data: dataVal,
+    periodo: window._sel.alcoolPeriodo || periodoAtualDia(),
+    bebida: bebida, nivel: nivel, acompanhamento: window._sel.alcoolAcomp || [],
     contexto: document.getElementById('alcoolContexto').value || '', registradoPor: window._userName || null
   };
   var alvo = quem === 'juntos' ? 'tarcisio' : quem;
@@ -1655,7 +1693,7 @@ function salvarAlcool() {
   }
   window.ST[alvo].alcool.push(reg);
   window.saveState();
-  limparValoresPendentes(['alcoolDataHora']);
+  limparValoresPendentes(['alcoolData']);
   window._sel = {};
   window._camposTemp = {};
   renderAlcool();
@@ -2610,7 +2648,7 @@ function houveBingeNaSemana(arr, quem) {
   var limiteBinge = quem === 'aline' ? 4 : 5;
   for (var i = 0; i < arr.length; i++) {
     var d = diffDias(arr[i].data, hojeISO());
-    if (d >= 0 && d <= 6 && (arr[i].quantidade || 0) >= limiteBinge) return true;
+    if (d >= 0 && d <= 6 && dosesAlcool(arr[i]) >= limiteBinge) return true;
   }
   return false;
 }
@@ -2623,15 +2661,15 @@ function renderInsightAlcoolCard() {
     var doses7 = 0, semanasAnteriores = [0, 0, 0, 0];
     for (var i = 0; i < arr.length; i++) {
       var d = diffDias(arr[i].data, hojeISO());
-      if (d >= 0 && d <= 6) doses7 += (arr[i].quantidade || 0);
+      if (d >= 0 && d <= 6) doses7 += dosesAlcool(arr[i]);
       else if (d >= 7 && d <= 34) {
         var semanaIdx = Math.floor((d - 7) / 7);
-        if (semanaIdx >= 0 && semanaIdx < 4) semanasAnteriores[semanaIdx] += (arr[i].quantidade || 0);
+        if (semanaIdx >= 0 && semanaIdx < 4) semanasAnteriores[semanaIdx] += dosesAlcool(arr[i]);
       }
     }
     var mediaAnterior = media(semanasAnteriores);
     var classificacao = classificarAlcoolSemana(doses7, quem);
-    var frase = nomeLabel + ': ' + doses7 + ' dose(s) nos últimos 7 dias — ' + classificacao + '.';
+    var frase = nomeLabel + ': ' + fmt1(doses7) + ' dose(s) (aprox.) nos últimos 7 dias — ' + classificacao + '.';
     if (mediaAnterior !== null) {
       if (doses7 < mediaAnterior - 0.5) frase += ' Abaixo da média das últimas semanas (' + fmt1(mediaAnterior) + ').';
       else if (doses7 > mediaAnterior + 0.5) frase += ' Acima da média das últimas semanas (' + fmt1(mediaAnterior) + ').';
@@ -2653,6 +2691,7 @@ function abrirModalReferenciaAlcool() {
   html += '<table class="tbl"><tr><th>Sexo</th><th>Limite</th></tr>';
   html += '<tr><td>Homens</td><td>5+ doses em ~2h</td></tr>';
   html += '<tr><td>Mulheres</td><td>4+ doses em ~2h</td></tr></table>';
+  html += '<div class="li-sub" style="margin-top:12px;">Nos registros, Pouco ≈ 1,5 dose, Médio ≈ 3, Muito ≈ 5 e Exagerado ≈ 8 (valores aproximados usados nas somas e no insight).</div>';
   html += '<div class="li-sub" style="margin-top:12px;">Referência: NIAAA/CDC. A OMS considera que nenhuma quantidade de álcool é totalmente livre de risco — essas faixas indicam nível de risco relativo, não um "seguro".</div>';
   document.getElementById('modalReferenciaConteudo').innerHTML = html;
   abrirModal('modal-referencia');
@@ -2848,8 +2887,8 @@ function renderGraficoBarrasAlcool() {
 
   var valores = buckets.map(function (b) {
     var doseT = 0, doseA = 0;
-    for (var j = 0; j < window.ST.tarcisio.alcool.length; j++) { var rt = window.ST.tarcisio.alcool[j]; if (rt.data >= b.inicio && rt.data <= b.fim) doseT += (rt.quantidade || 0); }
-    for (var k = 0; k < window.ST.aline.alcool.length; k++) { var ra = window.ST.aline.alcool[k]; if (ra.data >= b.inicio && ra.data <= b.fim) doseA += (ra.quantidade || 0); }
+    for (var j = 0; j < window.ST.tarcisio.alcool.length; j++) { var rt = window.ST.tarcisio.alcool[j]; if (rt.data >= b.inicio && rt.data <= b.fim) doseT += dosesAlcool(rt); }
+    for (var k = 0; k < window.ST.aline.alcool.length; k++) { var ra = window.ST.aline.alcool[k]; if (ra.data >= b.inicio && ra.data <= b.fim) doseA += dosesAlcool(ra); }
     return { rotulo: b.rotulo, t: doseT || null, a: doseA || null };
   });
 
