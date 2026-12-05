@@ -787,9 +787,20 @@ function montarAlertas() {
   var lei = window.ST.biblia.leituras;
   var dB = diasDesdeISO(ultimaDataDe(lei));
   if (dB !== null && dB >= C.bibliaAviso) A.push({ nivel: dB >= C.bibliaAlerta ? 'alerta' : 'aviso', ico: '📖', txt: dB + ' dias sem leitura da Bíblia', ir: 'biblia', peso: dB });
-  var doses = dosesDeHoje();
+  var doses = dosesDeHoje(), agoraM = minutosAgora();
   for (var dz = 0; dz < doses.length; dz++) {
-    if (doses[dz].atrasada) A.push({ nivel: 'alerta', ico: '💊', txt: nomeQuem(doses[dz].trat.quem) + ': ' + doses[dz].trat.nome + ' das ' + doses[dz].horario + ' não registrado', ir: 'inicio', peso: 999 });
+    var dd0 = doses[dz];
+    if (dd0.tomada) continue;
+    var difM = horaParaMinTrat(dd0.horario) - agoraM;
+    var quemN = nomeQuem(dd0.trat.quem);
+    var clk = 'marcarTomei(' + dd0.trat.id + ',\'' + dd0.horario + '\')';
+    if (dd0.atrasada) {
+      var atr = -difM, atrTxt = atr >= 60 ? Math.floor(atr / 60) + 'h' + (atr % 60 ? pad2(atr % 60) : '') : atr + ' min';
+      A.push({ nivel: 'alerta', ico: '💊', txt: quemN + ': tomar ' + dd0.trat.nome + ' (era às ' + dd0.horario + ', atrasado há ' + atrTxt + ') — toque ao tomar', clk: clk, peso: 1000 + atr });
+    } else if (difM <= 60) {
+      var quando = difM > 0 ? 'às ' + dd0.horario + ' (em ' + difM + ' min)' : 'agora (' + dd0.horario + ')';
+      A.push({ nivel: 'aviso', ico: '💊', txt: quemN + ': tomar ' + dd0.trat.nome + ' ' + quando + ' — toque ao tomar', clk: clk, peso: 900 - difM });
+    }
   }
   var ord = { alerta: 0, aviso: 1, info: 2 };
   A.sort(function (a, b) { return (ord[a.nivel] - ord[b.nivel]) || ((b.peso || 0) - (a.peso || 0)); });
@@ -823,7 +834,7 @@ function renderInicio() {
   if (alertas.length === 0) html += '<div class="li-sub">Tudo em dia por aqui ✅</div>';
   for (var i = 0; i < alertas.length; i++) {
     var a = alertas[i];
-    html += '<div class="alerta alerta-' + a.nivel + '" onclick="tab(\'' + a.ir + '\', document.querySelector(\'[data-tab=' + a.ir + ']\'))"><span class="alerta-ico">' + a.ico + '</span><span>' + a.txt + '</span></div>';
+    html += '<div class="alerta alerta-' + a.nivel + '" onclick="' + (a.clk ? a.clk : 'tab(\'' + a.ir + '\', document.querySelector(\'[data-tab=' + a.ir + ']\'))') + '"><span class="alerta-ico">' + a.ico + '</span><span>' + a.txt + '</span></div>';
   }
   html += '</div>';
 
@@ -3468,3 +3479,12 @@ function renderPerformanceCorridaCard() {
   return html;
 }
 
+
+
+// atualiza o Início a cada minuto para os alertas de remédio mudarem de aviso para atraso
+setInterval(function () {
+  try {
+    var sec = document.getElementById('sec-inicio');
+    if (sec && sec.classList.contains('on') && window.ST && window.ST.tratamentos && !document.querySelector('.modal-bg.on')) renderInicio();
+  } catch (e) {}
+}, 60000);
