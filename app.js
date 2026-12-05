@@ -42,6 +42,10 @@ function calcDuracaoAtividade(inicio, fim) {
   if (dur < 0) dur += 24 * 60;
   return dur;
 }
+function duracaoTreino(reg) {
+  if (reg.duracaoMin) return reg.duracaoMin;
+  return calcDuracaoAtividade(reg.inicio, reg.fim);
+}
 function minParaHoras(min) {
   if (min === null || min === undefined) return '—';
   var totalMin = Math.round(min);
@@ -250,6 +254,7 @@ window._editId = {};      // guarda {quem, id} do registro em edição, por mód
 window._editBuffer = {};  // guarda valores dos campos de texto/data/hora em edição, por módulo
 
 function pillOn(grupo, valor) {
+  if (window._sel[grupo] === undefined && /Quem$/.test(grupo) && window._userQuem) window._sel[grupo] = window._userQuem;
   return (window._sel[grupo] === valor) ? ' on' : '';
 }
 function pillMultiOn(grupo, valor) {
@@ -591,9 +596,13 @@ function renderTreino() {
   }
   html += '</div></div>';
   html += '<div class="field"><label>Data</label>' + campoModalHtml('treinoData', 'date', valorPendente('treinoData', eb('treino', 'data', hojeISO())), 'Data do treino', 'renderTreino') + '</div>';
-  html += '<div class="field"><label>Início</label>' + campoModalHtml('treinoInicio', 'time', valorPendente('treinoInicio', eb('treino', 'inicio')), 'Início do treino', 'renderTreino') + '</div>';
-  html += '<div class="field"><label>Fim</label>' + campoModalHtml('treinoFim', 'time', valorPendente('treinoFim', eb('treino', 'fim')), 'Fim do treino', 'renderTreino') + '</div>';
+  var durSel = window._sel.treinoDuracao !== undefined ? window._sel.treinoDuracao : eb('treino', 'duracaoMin', '');
+  html += '<div class="field"><label>Duração</label><div class="pill-row">';
+  var DURS = [15, 30, 45, 60, 90, 120];
+  for (var di = 0; di < DURS.length; di++) html += '<button type="button" class="tipo-pill' + (Number(durSel) === DURS[di] ? ' on' : '') + '" onclick="selectSingle(\'treinoDuracao\',' + DURS[di] + ',this);var _i=document.getElementById(\'treinoDuracaoMin\');if(_i)_i.value=\'\';">' + (DURS[di] >= 90 ? (DURS[di] / 60) + 'h' : DURS[di] + ' min') + '</button>';
+  html += '</div></div>';
   if (window._sel.treinoTipo === 'corrida') {
+    html += '<div class="field"><label>Duração exata em minutos (para calcular o ritmo)</label><input class="input" type="number" id="treinoDuracaoMin" value="' + valorCampoTreino('treinoDuracaoMin', (DURS.indexOf(Number(durSel)) > -1 ? '' : durSel)) + '"></div>';
     html += '<div class="field"><label>Distância (km)</label><input class="input" type="number" step="0.01" id="treinoDistancia" value="' + valorCampoTreino('treinoDistancia', eb('treino', 'distancia')) + '"></div>';
     html += '<div class="field"><label>Frequência cardíaca média (bpm, opcional)</label><input class="input" type="number" id="treinoFcMedia" value="' + valorCampoTreino('treinoFcMedia', eb('treino', 'fcMedia')) + '"></div>';
     html += '<div class="field"><label>Calorias (opcional)</label><input class="input" type="number" id="treinoCalorias" value="' + valorCampoTreino('treinoCalorias', eb('treino', 'calorias')) + '"></div>';
@@ -660,8 +669,8 @@ function renderStatsTreino() {
   var treinoAF = filtrarPeriodo(window.ST.aline.treinos, 'data', 'treino');
   var freqT = treinoTF.length, freqA = treinoAF.length;
   var minT = 0, minA = 0;
-  for (var i = 0; i < treinoTF.length; i++) { var d = calcDuracaoAtividade(treinoTF[i].inicio, treinoTF[i].fim); if (d) minT += d; }
-  for (var j = 0; j < treinoAF.length; j++) { var d2 = calcDuracaoAtividade(treinoAF[j].inicio, treinoAF[j].fim); if (d2) minA += d2; }
+  for (var i = 0; i < treinoTF.length; i++) { var d = duracaoTreino(treinoTF[i]); if (d) minT += d; }
+  for (var j = 0; j < treinoAF.length; j++) { var d2 = duracaoTreino(treinoAF[j]); if (d2) minA += d2; }
   var html = '<div class="card"><div class="card-title">Resumo do período</div><div class="stat-grid">';
   html += '<div class="stat-box"><div class="num">' + freqT + '</div><div class="lbl">Treinos — Tarcísio</div></div>';
   html += '<div class="stat-box"><div class="num">' + freqA + '</div><div class="lbl">Treinos — Aline</div></div>';
@@ -694,10 +703,10 @@ function renderListaTreino() {
   for (var k = 0; k < todos.length; k++) {
     var reg = todos[k];
     var quemLabel = reg._quem === 'tarcisio' ? '👨 Tarcísio' : (reg._quem === 'aline' ? '👩 Aline' : '👫 Juntos');
-    var dur = calcDuracaoAtividade(reg.inicio, reg.fim);
+    var dur = duracaoTreino(reg);
     html += '<div class="list-item"><div>';
     html += '<div class="li-main">' + quemLabel + ' — ' + tipoTreinoLabel(reg.tipo) + '</div>';
-    html += '<div class="li-sub">' + fmtDate(reg.data) + ' · ' + reg.inicio + '–' + reg.fim + ' (' + minParaHoras(dur) + ') · ' + (reg.intensidade || '') + '</div>';
+    html += '<div class="li-sub">' + fmtDate(reg.data) + ' · ' + minParaHoras(dur) + ' · ' + (reg.intensidade || '') + '</div>';
     if (reg.tipo === 'corrida' && reg.distancia) {
       var ritmo = calcRitmo(reg.distancia, dur);
       html += '<div class="li-sub">🏃‍♂️ ' + fmt1(reg.distancia) + 'km';
@@ -723,9 +732,10 @@ function editarTreino(quem, id) {
   window._sel.treinoTipo = reg.tipo;
   window._sel.treinoIntensidade = reg.intensidade;
   window._editId.treino = { quem: quem, id: id };
-  window._editBuffer.treino = { data: reg.data, inicio: reg.inicio, fim: reg.fim, obs: reg.obs, distancia: reg.distancia, fcMedia: reg.fcMedia, calorias: reg.calorias };
+  window._sel.treinoDuracao = duracaoTreino(reg) || undefined;
+  window._editBuffer.treino = { data: reg.data, obs: reg.obs, distancia: reg.distancia, fcMedia: reg.fcMedia, calorias: reg.calorias };
   window._treinoCamposTemp = {};
-  limparValoresPendentes(['treinoData', 'treinoInicio', 'treinoFim']);
+  limparValoresPendentes(['treinoData']);
   renderTreino();
 }
 window.editarTreino = editarTreino;
@@ -735,16 +745,16 @@ function salvarTreino() {
   var tipo = window._sel.treinoTipo;
   var intensidade = window._sel.treinoIntensidade;
   if (!quem) { alert('Selecione quem'); return; }
-  var inicio = valorPendente('treinoInicio', eb('treino', 'inicio'));
-  var fim = valorPendente('treinoFim', eb('treino', 'fim'));
-  if (!inicio || !fim) { alert('Preencha horário de início e fim'); return; }
+  var elDurExata = document.getElementById('treinoDuracaoMin');
+  var duracaoMin = (elDurExata && Number(elDurExata.value)) ? Number(elDurExata.value) : (Number(window._sel.treinoDuracao) || null);
+  if (!duracaoMin) { alert('Selecione a duração'); return; }
   var editando = window._editId.treino;
   var elDist = document.getElementById('treinoDistancia');
   var elFc = document.getElementById('treinoFcMedia');
   var elCal = document.getElementById('treinoCalorias');
   var reg = {
     id: editando ? editando.id : uid(), data: valorPendente('treinoData', eb('treino', 'data', hojeISO())) || hojeISO(),
-    tipo: tipo || 'outro', inicio: inicio, fim: fim, intensidade: intensidade || 'moderada',
+    tipo: tipo || 'outro', duracaoMin: duracaoMin, intensidade: intensidade || 'moderada',
     distancia: elDist ? (Number(elDist.value) || null) : null,
     fcMedia: elFc ? (Number(elFc.value) || null) : null,
     calorias: elCal ? (Number(elCal.value) || null) : null,
@@ -761,7 +771,7 @@ function salvarTreino() {
   window._treinoCamposTemp = {};
   window._sel = {};
   window._camposTemp = {};
-  limparValoresPendentes(['treinoData', 'treinoInicio', 'treinoFim']);
+  limparValoresPendentes(['treinoData']);
   renderTreino();
   fecharModal('modal-form-treino');
   mostrarToast('Treino registrado ✅');
@@ -837,9 +847,11 @@ function renderViagensCard() {
   html += '<div class="field"><label>Cidade</label><input class="input" id="viagemCidade" placeholder="Ex: Nova Lima" value="' + eb('viagem', 'cidade') + '"></div>';
   html += '<div class="field"><label>País</label><input class="input" id="viagemPais" value="' + eb('viagem', 'pais', 'Brasil') + '"></div>';
   html += '</div>';
-  html += '<div class="field"><label>Hotel (opcional)</label><input class="input" id="viagemHotel" placeholder="Ex: Hotel Clara" value="' + eb('viagem', 'hotel') + '"></div>';
   html += '<div class="field"><label>Data de início</label>' + campoModalHtml('viagemDataInicio', 'date', valorPendente('viagemDataInicio', eb('viagem', 'dataInicio', hojeISO())), 'Início da viagem', 'renderViagens') + '</div>';
   html += '<div class="field"><label>Data de fim</label>' + campoModalHtml('viagemDataFim', 'date', valorPendente('viagemDataFim', eb('viagem', 'dataFim')), 'Fim da viagem', 'renderViagens') + '</div>';
+  var viagemMaisAberto = !!(editando || eb('viagem', 'hotel') || window._sel.viagemPaiId);
+  html += '<details class="mais-detalhes"' + (viagemMaisAberto ? ' open' : '') + '><summary>Mais detalhes (hotel, viagem principal)</summary>';
+  html += '<div class="field"><label>Hotel (opcional)</label><input class="input" id="viagemHotel" placeholder="Ex: Hotel Clara" value="' + eb('viagem', 'hotel') + '"></div>';
   html += '<div class="field"><label>Faz parte de outra viagem? (opcional)</label><div class="pill-row">';
   html += '<button type="button" class="tipo-pill' + pillOn('viagemPaiId', '') + '" onclick="selectSingle(\'viagemPaiId\',\'\',this)">Nenhuma (viagem principal)</button>';
   var topo = window.ST.viagens.lista.filter(function (v) { return !v.viagemPaiId && (!editando || v.id !== editando.id); });
@@ -847,6 +859,7 @@ function renderViagensCard() {
     html += '<button type="button" class="tipo-pill' + pillOn('viagemPaiId', String(topo[i].id)) + '" onclick="selectSingle(\'viagemPaiId\',\'' + topo[i].id + '\',this)">' + esc(topo[i].nome) + '</button>';
   }
   html += '</div></div>';
+  html += '</details>';
   html += '<button class="btn btn-primary" onclick="salvarViagem()">' + (editando ? 'Salvar edição' : 'Salvar viagem') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicaoViagem()" style="margin-top:8px;">Cancelar edição</button>';
   html += '</div>';
@@ -952,25 +965,27 @@ function renderIntimidade() {
   var modalAbertoAntes_renderIntimidade = modalEstaAberto('modal-form-intimidade');
   var el = document.getElementById('sec-intimidade');
   var editando = window._editId.intimidade;
-  var valorAtualDH = valorPendente('intimDataHora', eb('intimidade', 'data', hojeISO()) + 'T' + eb('intimidade', 'hora', agoraHora()));
-  var dataAtual = valorAtualDH ? valorAtualDH.split('T')[0] : hojeISO();
+  var dataAtual = valorPendente('intimData', eb('intimidade', 'data', hojeISO())) || hojeISO();
   var fase = calcFaseCiclo(dataAtual, window.ST.aline.ciclos);
   var html = '';
   html += renderInsightIntimidadeCard();
   html += '<div class="modal-bg" id="modal-form-intimidade"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-intimidade\')">✕</button><div class="card-title">❤️ ' + (editando ? 'Editar encontro' : 'Registrar encontro') + '</div>';
-  html += '<div class="field"><label>Data e horário</label>' + campoModalHtml('intimDataHora', 'datetime-local', valorAtualDH, 'Data e horário do encontro', 'renderIntimidade') + '</div>';
+  html += '<div class="field"><label>Data</label>' + campoModalHtml('intimData', 'date', dataAtual, 'Data do encontro', 'renderIntimidade') + '</div>';
+  html += '<div class="field"><label>Período do dia</label><div class="pill-row">';
+  for (var ipi = 0; ipi < PERIODOS_DIA.length; ipi++) html += '<button type="button" class="tipo-pill' + pillOn('intimPeriodo', PERIODOS_DIA[ipi].v) + '" onclick="selectSingle(\'intimPeriodo\',\'' + PERIODOS_DIA[ipi].v + '\',this)">' + PERIODOS_DIA[ipi].l + '</button>';
+  html += '</div></div>';
   html += '<div class="field"><label>Iniciativa</label><div class="pill-row">';
   html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('intimIniciativa', 'tarcisio') + '" onclick="selectSingle(\'intimIniciativa\',\'tarcisio\',this)">👨 Tarcísio</button>';
   html += '<button type="button" class="quem-btn q-aline' + pillOn('intimIniciativa', 'aline') + '" onclick="selectSingle(\'intimIniciativa\',\'aline\',this)">👩 Aline</button>';
   html += '<button type="button" class="quem-btn q-juntos' + pillOn('intimIniciativa', 'mutuo') + '" onclick="selectSingle(\'intimIniciativa\',\'mutuo\',this)">👫 Mútuo</button>';
   html += '</div></div>';
   html += '<div class="field"><label>Local</label><div class="pill-row">';
-  html += '<button type="button" class="tipo-pill' + pillOn('intimLocal', 'casa') + '" onclick="selectSingle(\'intimLocal\',\'casa\',this)">🏠 Casa</button>';
-  html += '<button type="button" class="tipo-pill' + pillOn('intimLocal', 'hotel') + '" onclick="selectSingle(\'intimLocal\',\'hotel\',this)">🏨 Hotel</button>';
-  html += '<button type="button" class="tipo-pill' + pillOn('intimLocal', 'casa_familiares') + '" onclick="selectSingle(\'intimLocal\',\'casa_familiares\',this)">👨‍👩‍👧 Casa de familiares</button>';
-  html += '<button type="button" class="tipo-pill' + pillOn('intimLocal', 'outros') + '" onclick="selectSingle(\'intimLocal\',\'outros\',this)">➕ Outros</button>';
+  html += '<button type="button" class="tipo-pill' + pillOn('intimLocal', 'casa') + '" onclick="selectSingle(\'intimLocal\',\'casa\',this);toggleComodoIntim();">🏠 Casa</button>';
+  html += '<button type="button" class="tipo-pill' + pillOn('intimLocal', 'hotel') + '" onclick="selectSingle(\'intimLocal\',\'hotel\',this);toggleComodoIntim();">🏨 Hotel</button>';
+  html += '<button type="button" class="tipo-pill' + pillOn('intimLocal', 'casa_familiares') + '" onclick="selectSingle(\'intimLocal\',\'casa_familiares\',this);toggleComodoIntim();">👨‍👩‍👧 Casa de familiares</button>';
+  html += '<button type="button" class="tipo-pill' + pillOn('intimLocal', 'outros') + '" onclick="selectSingle(\'intimLocal\',\'outros\',this);toggleComodoIntim();">➕ Outros</button>';
   html += '</div></div>';
-  html += '<div class="field"><label>Cômodo</label><div class="pill-row">';
+  html += '<div class="field" id="intimComodoWrap"' + (window._sel.intimLocal === 'outros' ? ' style="display:none;"' : '') + '><label>Cômodo</label><div class="pill-row">';
   html += '<button type="button" class="tipo-pill' + pillOn('intimComodo', 'quarto') + '" onclick="selectSingle(\'intimComodo\',\'quarto\',this)">🛏️ Quarto</button>';
   html += '<button type="button" class="tipo-pill' + pillOn('intimComodo', 'sala') + '" onclick="selectSingle(\'intimComodo\',\'sala\',this)">🛋️ Sala</button>';
   html += '<button type="button" class="tipo-pill' + pillOn('intimComodo', 'banheiro') + '" onclick="selectSingle(\'intimComodo\',\'banheiro\',this)">🚿 Banheiro</button>';
@@ -1054,7 +1069,7 @@ function renderListaIntimidade() {
     var reg = arr[i];
     var fase = calcFaseCiclo(reg.data, window.ST.aline.ciclos);
     html += '<div class="list-item"><div>';
-    html += '<div class="li-main">' + fmtDate(reg.data) + ' ' + (reg.hora || '') + '</div>';
+    html += '<div class="li-main">' + fmtDate(reg.data) + (periodoDiaDe(reg) ? ' · ' + periodoDiaLabel(periodoDiaDe(reg)) : '') + '</div>';
     html += '<div class="li-sub">' + (inicLabel[reg.iniciativa] || '') + ' · ' + (reg.consumado === 'sim' ? '✅' : '❌') + ' · ' + (localLabel[reg.local] || '') + ' · ' + (comodoLabel[reg.comodo] || '') + (fase ? ' · ' + fase.emoji + ' ' + fase.fase : '') + '</div>';
     if (reg.obs) html += '<div class="discreet-note">' + esc(reg.obs) + '</div>';
     html += '</div><div class="li-actions"><button onclick="editarIntimidade(' + reg.id + ')">✏️</button><button onclick="excluirIntimidade(' + reg.id + ')">🗑</button></div></div>';
@@ -1072,25 +1087,31 @@ function editarIntimidade(id) {
   window._sel.intimIniciativa = reg.iniciativa;
   window._sel.intimLocal = reg.local;
   window._sel.intimComodo = reg.comodo;
+  window._sel.intimPeriodo = periodoDiaDe(reg);
   window._editId.intimidade = { id: id };
-  window._editBuffer.intimidade = { data: reg.data, hora: reg.hora, obs: reg.obs };
-  limparValoresPendentes(['intimDataHora']);
+  window._editBuffer.intimidade = { data: reg.data, obs: reg.obs };
+  limparValoresPendentes(['intimData']);
   renderIntimidade();
 }
 window.editarIntimidade = editarIntimidade;
+
+function toggleComodoIntim() {
+  var w = document.getElementById('intimComodoWrap');
+  if (w) w.style.display = window._sel.intimLocal === 'outros' ? 'none' : '';
+}
+window.toggleComodoIntim = toggleComodoIntim;
 
 function salvarIntimidade() {
   var iniciativa = window._sel.intimIniciativa;
   var local = window._sel.intimLocal;
   var comodo = window._sel.intimComodo;
-  if (!iniciativa || !local || !comodo) { alert('Preencha iniciativa, local e cômodo'); return; }
+  if (!iniciativa || !local || (!comodo && local !== 'outros')) { alert('Preencha iniciativa, local e cômodo'); return; }
   var editando = window._editId.intimidade;
-  var dataHoraVal = valorPendente('intimDataHora', eb('intimidade', 'data', hojeISO()) + 'T' + eb('intimidade', 'hora', agoraHora())) || (hojeISO() + 'T' + agoraHora());
-  var partesDH = dataHoraVal.split('T');
+  var dataVal = valorPendente('intimData', eb('intimidade', 'data', hojeISO())) || hojeISO();
   var reg = {
-    id: editando ? editando.id : uid(), data: partesDH[0] || hojeISO(),
-    hora: partesDH[1] ? partesDH[1].substring(0, 5) : agoraHora(),
-    iniciativa: iniciativa, consumado: 'sim', local: local, comodo: comodo,
+    id: editando ? editando.id : uid(), data: dataVal,
+    periodo: window._sel.intimPeriodo || periodoAtualDia(),
+    iniciativa: iniciativa, consumado: 'sim', local: local, comodo: (local === 'outros' ? null : comodo),
     obs: document.getElementById('intimObs').value || ''
   };
   if (editando) {
@@ -1101,7 +1122,7 @@ function salvarIntimidade() {
   }
   window.ST.intimidade.encontros.push(reg);
   window.saveState();
-  limparValoresPendentes(['intimDataHora']);
+  limparValoresPendentes(['intimData']);
   window._sel = {};
   window._camposTemp = {};
   renderIntimidade();
@@ -1180,7 +1201,9 @@ function renderRemediosComunsPills() {
 }
 
 function preencherRemedioComum(nome) {
-  document.getElementById('remNome').value = nome;
+  _remediosTemp.push({ nome: nome, dose: '', horario: '', duracao: 0 });
+  fecharModal('modal-remedio');
+  renderRemediosTemp();
 }
 window.preencherRemedioComum = preencherRemedioComum;
 
@@ -1188,7 +1211,7 @@ function renderRemediosTemp() {
   var html = '';
   for (var i = 0; i < _remediosTemp.length; i++) {
     var r = _remediosTemp[i];
-    html += '<div class="li-sub">💊 ' + esc(r.nome) + ' — ' + esc(r.dose) + ' às ' + r.horario + ' (' + r.duracao + ' dias) <button onclick="removerRemedioTemp(' + i + ')" style="border:none;background:none;color:var(--red);">✕</button></div>';
+    html += '<div class="li-sub">💊 ' + esc(r.nome) + (r.dose ? ' — ' + esc(r.dose) : '') + (r.horario ? ' às ' + r.horario : '') + (r.duracao ? ' (' + r.duracao + ' dias)' : '') + ' <button onclick="removerRemedioTemp(' + i + ')" style="border:none;background:none;color:var(--red);">✕</button></div>';
   }
   var elL = document.getElementById('remediosTempLista');
   if (elL) elL.innerHTML = html;
@@ -1960,9 +1983,12 @@ function renderBiblia() {
   html += '<div class="field"><label>Livro</label><input class="input" id="bibliaLivro" placeholder="Ex: Salmos" value="' + valorCampo('bibliaLivro', eb('biblia', 'livro')) + '"></div>';
   html += '<div class="field"><label>Capítulo(s)</label><input class="input" id="bibliaCapitulo" placeholder="Ex: 23 ou 1-3" value="' + valorCampo('bibliaCapitulo', eb('biblia', 'capitulo')) + '"></div>';
   html += '</div>';
+  var bibliaMaisAberto = !!(editando || valorCampo('bibliaVersiculo', eb('biblia', 'versiculo')) || valorCampo('bibliaObs', eb('biblia', 'obs')) || valorPendente('bibliaData', eb('biblia', 'data', hojeISO())) !== hojeISO());
+  html += '<details class="mais-detalhes"' + (bibliaMaisAberto ? ' open' : '') + '><summary>Mais detalhes (versículo, data, reflexão)</summary>';
   html += '<div class="field"><label>Versículo(s) (opcional)</label><input class="input" id="bibliaVersiculo" placeholder="Ex: 1-6" value="' + valorCampo('bibliaVersiculo', eb('biblia', 'versiculo')) + '"></div>';
   html += '<div class="field"><label>Data</label>' + campoModalHtml('bibliaData', 'date', valorPendente('bibliaData', eb('biblia', 'data', hojeISO())), 'Data da leitura', 'renderBiblia') + '</div>';
   html += '<div class="field"><label>Reflexão / observação (opcional)</label><textarea class="input" id="bibliaObs">' + valorCampo('bibliaObs', eb('biblia', 'obs')) + '</textarea></div>';
+  html += '</details>';
   html += '<button class="btn btn-primary" onclick="salvarBiblia()">' + (editando ? 'Salvar edição' : 'Salvar leitura') + '</button>';
   if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'biblia\')" style="margin-top:8px;">Cancelar edição</button>';
   html += '</div></div>';
@@ -2113,11 +2139,14 @@ function renderCorpo() {
   html += '</div></div>';
   html += '<div class="field"><label>Data</label>' + campoModalHtml('corpoData', 'date', valorPendente('corpoData', eb('corpo', 'data', hojeISO())), 'Data da medição', 'renderCorpo') + '</div>';
   html += '<div class="field"><label>Peso (kg)</label><input class="input" type="number" step="0.1" id="corpoPeso" value="' + valorCampoCorpo('corpoPeso', eb('corpo', 'peso')) + '"></div>';
-  html += '<div class="field"><label>Altura (cm) — informe uma vez, será lembrada</label><input class="input" type="number" id="corpoAltura" value="' + valorCampoCorpo('corpoAltura', eb('corpo', 'altura', ultimaAlturaCorpo(window._sel.corpoQuem))) + '"></div>';
+  var corpoMaisAberto = !!(valorCampoCorpo('corpoCintura', eb('corpo', 'cintura')) || valorCampoCorpo('corpoQuadril', eb('corpo', 'quadril')) || valorCampoCorpo('corpoCoxa', eb('corpo', 'coxa')) || valorCampoCorpo('corpoBraco', eb('corpo', 'braco')));
+  html += '<details class="mais-detalhes"' + (corpoMaisAberto ? ' open' : '') + '><summary>Altura e medidas (opcional)</summary>';
+  html += '<div class="field"><label>Altura (cm) — será lembrada</label><input class="input" type="number" id="corpoAltura" value="' + valorCampoCorpo('corpoAltura', eb('corpo', 'altura', ultimaAlturaCorpo(window._sel.corpoQuem))) + '"></div>';
   html += '<div class="field"><label>Cintura (cm, opcional)</label><input class="input" type="number" step="0.1" id="corpoCintura" value="' + valorCampoCorpo('corpoCintura', eb('corpo', 'cintura')) + '"></div>';
   html += '<div class="field"><label>Quadril (cm, opcional)</label><input class="input" type="number" step="0.1" id="corpoQuadril" value="' + valorCampoCorpo('corpoQuadril', eb('corpo', 'quadril')) + '"></div>';
   html += '<div class="field"><label>Coxa (cm, opcional)</label><input class="input" type="number" step="0.1" id="corpoCoxa" value="' + valorCampoCorpo('corpoCoxa', eb('corpo', 'coxa')) + '"></div>';
   html += '<div class="field"><label>Braço (cm, opcional)</label><input class="input" type="number" step="0.1" id="corpoBraco" value="' + valorCampoCorpo('corpoBraco', eb('corpo', 'braco')) + '"></div>';
+  html += '</details>';
 
   var totalFotos = window._corpoFotosExistentes.length + window._corpoFotosNovas.length;
   html += '<div class="field"><label>Fotos (até 5, opcional) — ' + totalFotos + '/5</label>';
@@ -2461,11 +2490,11 @@ function renderPeriodosCard() {
   html += '<button type="button" class="tipo-pill' + pillOn('periodoTipo', 'suplemento') + '" onclick="capturarCamposPeriodo();selectSingle(\'periodoTipo\',\'suplemento\',this);renderSaude();">🧴 Suplemento</button>';
   html += '</div></div>';
   if (tipoAtual === 'remedio') {
-    html += '<div class="field"><label>Comuns (toque para preencher)</label><div class="pill-row">';
+    html += '<div class="field"><label>Comuns (toque para adicionar direto)</label><div class="pill-row">';
     for (var i = 0; i < TIPOS_REMEDIO_CONTINUO.length; i++) html += '<button type="button" class="tipo-pill" onclick="preencherPeriodoNome(\'' + TIPOS_REMEDIO_CONTINUO[i] + '\')">' + TIPOS_REMEDIO_CONTINUO[i] + '</button>';
     html += '</div></div>';
   } else if (tipoAtual === 'suplemento') {
-    html += '<div class="field"><label>Comuns (toque para preencher)</label><div class="pill-row">';
+    html += '<div class="field"><label>Comuns (toque para adicionar direto)</label><div class="pill-row">';
     for (var si = 0; si < TIPOS_SUPLEMENTO_CONTINUO.length; si++) html += '<button type="button" class="tipo-pill" onclick="preencherPeriodoNome(\'' + TIPOS_SUPLEMENTO_CONTINUO[si] + '\')">' + TIPOS_SUPLEMENTO_CONTINUO[si] + '</button>';
     html += '</div></div>';
   }
@@ -2866,11 +2895,11 @@ function renderGraficoBarrasTreino() {
     var minT = 0, minA = 0;
     for (var j = 0; j < window.ST.tarcisio.treinos.length; j++) {
       var rt = window.ST.tarcisio.treinos[j];
-      if (rt.data >= b.inicio && rt.data <= b.fim) { var dt = calcDuracaoAtividade(rt.inicio, rt.fim); if (dt) minT += dt; }
+      if (rt.data >= b.inicio && rt.data <= b.fim) { var dt = duracaoTreino(rt); if (dt) minT += dt; }
     }
     for (var k = 0; k < window.ST.aline.treinos.length; k++) {
       var ra = window.ST.aline.treinos[k];
-      if (ra.data >= b.inicio && ra.data <= b.fim) { var da = calcDuracaoAtividade(ra.inicio, ra.fim); if (da) minA += da; }
+      if (ra.data >= b.inicio && ra.data <= b.fim) { var da = duracaoTreino(ra); if (da) minA += da; }
     }
     return { rotulo: b.rotulo, t: minT || null, a: minA || null };
   });
@@ -2990,7 +3019,7 @@ function renderGraficoPeriodosCard() {
 
 // ===================== CAPTURA DE CAMPOS DO TREINO (evita perda ao trocar tipo) =====================
 window._treinoCamposTemp = {};
-var CAMPOS_TREINO_TEXTO = ['treinoDistancia', 'treinoFcMedia', 'treinoCalorias'];
+var CAMPOS_TREINO_TEXTO = ['treinoDuracaoMin', 'treinoDistancia', 'treinoFcMedia', 'treinoCalorias'];
 function capturarCamposTreino() {
   for (var i = 0; i < CAMPOS_TREINO_TEXTO.length; i++) {
     var elT = document.getElementById(CAMPOS_TREINO_TEXTO[i]);
@@ -3051,7 +3080,7 @@ function renderPerformanceCorridaCard() {
   var distanciaTotal = 0, melhorRitmo = null;
   for (var i = 0; i < corridas.length; i++) {
     distanciaTotal += corridas[i].distancia;
-    var duracaoR = calcDuracaoAtividade(corridas[i].inicio, corridas[i].fim);
+    var duracaoR = duracaoTreino(corridas[i]);
     var ritmoR = calcRitmo(corridas[i].distancia, duracaoR);
     if (ritmoR !== null && (melhorRitmo === null || ritmoR < melhorRitmo)) melhorRitmo = ritmoR;
   }
@@ -3073,7 +3102,7 @@ function renderPerformanceCorridaCard() {
   for (var j = 0; j < corridas.length; j++) {
     var c = corridas[j];
     var v = null;
-    if (metrica === 'ritmo') { var dur = calcDuracaoAtividade(c.inicio, c.fim); v = calcRitmo(c.distancia, dur); }
+    if (metrica === 'ritmo') { var dur = duracaoTreino(c); v = calcRitmo(c.distancia, dur); }
     else if (metrica === 'distancia') v = c.distancia;
     else if (metrica === 'calorias') v = c.calorias || null;
     else if (metrica === 'fcMedia') v = c.fcMedia || null;

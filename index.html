@@ -134,6 +134,12 @@ table.tbl th { color:var(--muted); font-weight:700; font-size:11px; text-transfo
 .period-pick button { flex:1; border:1.5px solid var(--border); background:#fff; border-radius:12px; padding:9px; font-size:12px; font-weight:700; color:var(--muted); }
 .period-pick button.on { background:var(--txt); color:#fff; border-color:var(--txt); }
 .ai-box { background:var(--primary-x); border-radius:16px; padding:16px; font-size:13px; line-height:1.65; white-space:pre-wrap; color:var(--primary-dark); font-weight:500; }
+.mais-detalhes { margin:4px 0 14px; border:1.5px dashed var(--border); border-radius:14px; padding:2px 12px 0; }
+.mais-detalhes > summary { cursor:pointer; font-size:12.5px; font-weight:700; color:var(--muted); padding:11px 0; list-style:none; }
+.mais-detalhes > summary::-webkit-details-marker { display:none; }
+.mais-detalhes > summary::before { content:'＋ '; color:var(--primary); }
+.mais-detalhes[open] > summary::before { content:'－ '; }
+.mais-detalhes[open] { padding-bottom:4px; }
 .hidden { display:none !important; }
 .discreet-note { font-size:11px; color:var(--muted); font-style:italic; margin-top:2px; }
 </style>
@@ -194,13 +200,13 @@ table.tbl th { color:var(--muted); font-weight:700; font-size:11px; text-transfo
   <div class="modal">
     <button class="modal-close" onclick="fecharModal('modal-remedio')">✕</button>
     <div class="modal-title">Adicionar remédio</div>
-    <div class="field"><label>Comuns (toque para preencher)</label><div class="pill-row" id="remediosComunsPills"></div></div>
+    <div class="field"><label>Comuns (toque para adicionar direto)</label><div class="pill-row" id="remediosComunsPills"></div></div>
     <div class="field"><label>Nome</label><input class="input" id="remNome"></div>
     <div class="row2">
-      <div class="field"><label>Dose</label><input class="input" id="remDose"></div>
-      <div class="field"><label>Horário</label><input class="input" type="time" id="remHorario"></div>
+      <div class="field"><label>Dose (opcional)</label><input class="input" id="remDose"></div>
+      <div class="field"><label>Horário (opcional)</label><input class="input" type="time" id="remHorario"></div>
     </div>
-    <div class="field"><label>Duração do tratamento (dias)</label><input class="input" type="number" id="remDuracao"></div>
+    <div class="field"><label>Duração do tratamento em dias (opcional)</label><input class="input" type="number" id="remDuracao"></div>
     <button class="btn btn-primary" onclick="salvarRemedio()">Salvar remédio</button>
   </div>
 </div>
@@ -363,6 +369,6 @@ onAuthStateChanged(auth, async function (user) {
 });
 </script>
 
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
