@@ -34,21 +34,6 @@ function horaParaMin(hhmm) {
   var p = hhmm.split(':');
   return Number(p[0]) * 60 + Number(p[1]);
 }
-function calcDuracaoSono(dormir, acordar) {
-  var a = horaParaMin(dormir);
-  var b = horaParaMin(acordar);
-  if (a === null || b === null) return null;
-  var dur = b - a;
-  if (dur <= 0) dur += 24 * 60;
-  return dur;
-}
-function calcSonoReal(dormir, acordar, intervalo) {
-  var bruto = calcDuracaoSono(dormir, acordar);
-  if (bruto === null) return null;
-  var i = Number(intervalo) || 0;
-  var real = bruto - i;
-  return real < 0 ? 0 : real;
-}
 function calcDuracaoAtividade(inicio, fim) {
   var a = horaParaMin(inicio);
   var b = horaParaMin(fim);
@@ -466,12 +451,12 @@ function filtrarPeriodo(arr, campoData, key) {
   for (var i = 0; i < arr.length; i++) if (dataNoPeriodo(arr[i][campoData], key)) out.push(arr[i]);
   return out;
 }
-var MODULOS_COM_REGISTRO = ['sono', 'treino', 'corpo', 'juntos', 'intimidade', 'saude', 'ciclo', 'alcool', 'biblia'];
+var MODULOS_COM_REGISTRO = ['treino', 'corpo', 'intimidade', 'saude', 'ciclo', 'alcool', 'biblia'];
 
 // ===================== PROTEÇÃO CONTRA GESTO DE "VOLTAR" DO NAVEGADOR FECHANDO OS POPUPS =====================
 // No iPhone, arrastar da borda da tela pra voltar pode navegar a página inteira e fechar todos os popups sem querer.
 // Isso "prende" o botão/gesto de voltar: se algum popup estiver aberto, ele só fecha o popup em vez de sair da página.
-var ORDEM_MODAIS_PARA_VOLTAR = ['modal-campo', 'modal-remedio', 'modal-foto', 'modal-referencia', 'modal-prompt-sono'];
+var ORDEM_MODAIS_PARA_VOLTAR = ['modal-campo', 'modal-remedio', 'modal-foto', 'modal-referencia'];
 MODULOS_COM_REGISTRO.forEach(function (m) { ORDEM_MODAIS_PARA_VOLTAR.push('modal-form-' + m); });
 
 function inicializarProtecaoVoltar() {
@@ -543,15 +528,14 @@ window.abrirModalRegistroAtual = abrirModalRegistroAtual;
 // ===================== RENDER DISPATCHER =====================
 function renderAll() {
   if (!window._abaAtual) {
-    window._abaAtual = 'sono';
+    window._abaAtual = 'treino';
     var fabInit = document.getElementById('fabRegistrar');
     if (fabInit) fabInit.style.display = 'block';
   }
   renderTopbar();
-  renderSono();
   renderTreino();
   renderCorpo();
-  renderJuntos();
+  renderViagens();
   renderIntimidade();
   renderSaude();
   renderCiclo();
@@ -577,225 +561,6 @@ function renderTopbar() {
   }
   badgesEl.innerHTML = html;
 }
-
-// ===================== SONO =====================
-function renderSono() {
-  var modalAbertoAntes_renderSono = modalEstaAberto('modal-form-sono');
-  var el = document.getElementById('sec-sono');
-  var editando = window._editId.sono;
-  var html = '';
-  html += renderInsightSonoCard();
-  html += renderIndoDormirCard();
-  html += '<div class="modal-bg" id="modal-form-sono">';
-  html += '<div class="modal">';
-  html += '<button class="modal-close" onclick="fecharModal(\'modal-form-sono\')">✕</button>';
-  html += '<div class="card-title">😴 ' + (editando ? 'Editar registro de sono' : 'Registrar sono') + '</div>';
-  html += '<div class="card-sub">Selecione quem e preencha os horários</div>';
-  html += '<div class="field"><div class="quem-pick" id="sonoQuemPick">';
-  html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('sonoQuem', 'tarcisio') + '" onclick="selectSingle(\'sonoQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
-  html += '<button type="button" class="quem-btn q-aline' + pillOn('sonoQuem', 'aline') + '" onclick="selectSingle(\'sonoQuem\',\'aline\',this)">👩 Aline</button>';
-  html += '</div></div>';
-  html += '<div class="field"><label>Horário de dormir</label>' + campoModalHtml('sonoDormir', 'time', valorPendente('sonoDormir', eb('sono', 'dormir')), 'Horário de dormir', 'renderSono') + '</div>';
-  html += '<div class="field"><label>Horário de acordar</label>' + campoModalHtml('sonoAcordar', 'time', valorPendente('sonoAcordar', eb('sono', 'acordar')), 'Horário de acordar', 'renderSono') + '</div>';
-  html += '<div class="field"><label>Data (da noite de dormir)</label>' + campoModalHtml('sonoData', 'date', valorPendente('sonoData', eb('sono', 'data', hojeISO())), 'Data da noite de dormir', 'renderSono') + '</div>';
-  html += '<div class="field"><label>Despertares (número, sem contar banheiro)</label><input class="input" type="number" id="sonoDespertares" value="' + valorCampo('sonoDespertares', eb('sono', 'despertares', 0)) + '"></div>';
-  html += '<div class="field"><label>Tempo total acordado durante a noite (min, opcional)</label><input class="input" type="number" id="sonoIntervalo" value="' + valorCampo('sonoIntervalo', eb('sono', 'intervalo', 0)) + '"></div>';
-  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="sonoObs">' + valorCampo('sonoObs', eb('sono', 'obs')) + '</textarea></div>';
-  html += '<button class="btn btn-primary" onclick="salvarSono()">' + (editando ? 'Salvar edição' : 'Salvar registro') + '</button>';
-  if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'sono\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div></div>';
-
-  html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('sono') + '</div>';
-  html += renderStatsSono();
-  html += renderGraficoBarrasSono();
-  html += '<div class="card"><div class="card-title">Histórico</div><div id="sonoLista"></div></div>';
-  el.innerHTML = html;
-  renderListaSono();
-  if (editando || modalAbertoAntes_renderSono) abrirModal('modal-form-sono');
-}
-
-function renderIndoDormirCard() {
-  var html = '<div class="card"><div class="card-title">😴 Indo dormir agora?</div>';
-  html += '<div class="card-sub">Um toque registra o horário de agora como início do sono de hoje</div>';
-  html += '<div class="quem-pick">';
-  html += '<button type="button" class="quem-btn q-tarcisio" onclick="registrarIndoDormir(\'tarcisio\')">👨 Tarcísio</button>';
-  html += '<button type="button" class="quem-btn q-aline" onclick="registrarIndoDormir(\'aline\')">👩 Aline</button>';
-  html += '</div></div>';
-  return html;
-}
-
-function registrarIndoDormir(quem) {
-  var agora = agoraHora();
-  if (!confirm('Registrar que ' + (quem === 'tarcisio' ? 'Tarcísio' : 'Aline') + ' foi dormir agora (' + agora + ')?')) return;
-  var hoje = hojeISO();
-  var arr = window.ST[quem].sono;
-  var reg = null;
-  for (var i = 0; i < arr.length; i++) if (arr[i].data === hoje) { reg = arr[i]; break; }
-  if (!reg) { reg = { id: uid(), data: hoje, despertares: 0, intervalo: 0, obs: '', registradoPor: window._userName || null }; arr.push(reg); }
-  reg.dormir = agora;
-  window.saveState();
-  mostrarToast('Boa noite, ' + (quem === 'tarcisio' ? 'Tarcísio' : 'Aline') + '! 😴');
-  renderSono();
-}
-window.registrarIndoDormir = registrarIndoDormir;
-
-function renderInsightSonoCard() {
-  var html = '<div class="card ai-box"><div class="card-title">💡 Insight</div>';
-  var linhas = [];
-  ['tarcisio', 'aline'].forEach(function (quem) {
-    var nomeLabel = quem === 'tarcisio' ? 'Tarcísio' : 'Aline';
-    var arr = window.ST[quem].sono;
-    if (arr.length === 0) { linhas.push(nomeLabel + ': nenhum registro de sono ainda.'); return; }
-    var ordenadoDesc = arr.slice().sort(function (a, b) { return a.data < b.data ? 1 : -1; });
-    var ultimo = ordenadoDesc[0];
-    var diasSemRegistro = diffDias(ultimo.data, hojeISO());
-
-    var recentes = [], anteriores = [];
-    for (var i = 0; i < arr.length; i++) {
-      var d = diffDias(arr[i].data, hojeISO());
-      if (d >= 0 && d <= 6) recentes.push(arr[i]);
-      else if (d >= 7 && d <= 13) anteriores.push(arr[i]);
-    }
-    var minsRecentes = [], minsAnteriores = [];
-    for (var j = 0; j < recentes.length; j++) { var mr = calcSonoReal(recentes[j].dormir, recentes[j].acordar, recentes[j].intervalo); if (mr !== null) minsRecentes.push(mr); }
-    for (var k = 0; k < anteriores.length; k++) { var ma = calcSonoReal(anteriores[k].dormir, anteriores[k].acordar, anteriores[k].intervalo); if (ma !== null) minsAnteriores.push(ma); }
-    var mediaRecente = media(minsRecentes), mediaAnterior = media(minsAnteriores);
-
-    var frase = nomeLabel + ': ';
-    if (mediaRecente !== null) {
-      frase += 'média de ' + minParaHoras(mediaRecente) + ' de sono real por noite nos últimos 7 dias';
-      if (mediaAnterior !== null) {
-        var diffMin = mediaRecente - mediaAnterior;
-        if (Math.abs(diffMin) < 10) frase += ', estável em relação à semana anterior.';
-        else if (diffMin > 0) frase += ', melhorando em relação à semana anterior (+' + Math.round(diffMin) + 'min).';
-        else frase += ', piorando em relação à semana anterior (' + Math.round(diffMin) + 'min).';
-      } else {
-        frase += '.';
-      }
-    } else {
-      frase += 'sem registros de sono nos últimos 7 dias.';
-    }
-    if (diasSemRegistro >= 2) frase += ' ⚠️ Já se passaram ' + diasSemRegistro + ' dias sem nenhum registro novo.';
-    linhas.push(frase);
-  });
-  html += linhas.join('<br><br>');
-  html += '</div>';
-  return html;
-}
-
-function renderStatsSono() {
-  var st = window.ST;
-  var durT = [], durA = [], desT = [], desA = [];
-  var sonoTF = filtrarPeriodo(st.tarcisio.sono, 'data', 'sono');
-  var sonoAF = filtrarPeriodo(st.aline.sono, 'data', 'sono');
-  for (var i = 0; i < sonoTF.length; i++) {
-    var r = sonoTF[i];
-    var d = calcSonoReal(r.dormir, r.acordar, r.intervalo);
-    if (d !== null) durT.push(d);
-    desT.push(r.despertares || 0);
-  }
-  for (var j = 0; j < sonoAF.length; j++) {
-    var r2 = sonoAF[j];
-    var d2 = calcSonoReal(r2.dormir, r2.acordar, r2.intervalo);
-    if (d2 !== null) durA.push(d2);
-    desA.push(r2.despertares || 0);
-  }
-  var html = '<div class="card"><div class="card-title">Comparativo de sono</div>';
-  html += '<div class="stat-grid">';
-  html += '<div class="stat-box"><div class="num">' + minParaHoras(media(durT)) + '</div><div class="lbl">👨 Tarcísio — média</div></div>';
-  html += '<div class="stat-box"><div class="num">' + minParaHoras(media(durA)) + '</div><div class="lbl">👩 Aline — média</div></div>';
-  html += '<div class="stat-box"><div class="num">' + fmt1(media(desT)) + '</div><div class="lbl">Despertares/noite — Tarcísio</div></div>';
-  html += '<div class="stat-box"><div class="num">' + fmt1(media(desA)) + '</div><div class="lbl">Despertares/noite — Aline</div></div>';
-  html += '</div></div>';
-  return html;
-}
-
-function renderListaSono() {
-  var todos = [];
-  for (var i = 0; i < window.ST.tarcisio.sono.length; i++) {
-    var r = window.ST.tarcisio.sono[i]; r._quem = 'tarcisio'; todos.push(r);
-  }
-  for (var j = 0; j < window.ST.aline.sono.length; j++) {
-    var r2 = window.ST.aline.sono[j]; r2._quem = 'aline'; todos.push(r2);
-  }
-  todos.sort(function (a, b) { return a.data < b.data ? 1 : -1; });
-  var html = '';
-  if (todos.length === 0) html = '<div class="li-sub">Nenhum registro ainda.</div>';
-  for (var k = 0; k < todos.length; k++) {
-    var reg = todos[k];
-    var quemLabel = reg._quem === 'tarcisio' ? '👨 Tarcísio' : '👩 Aline';
-    var dur = calcSonoReal(reg.dormir, reg.acordar, reg.intervalo);
-    html += '<div class="list-item">';
-    html += '<div><div class="li-main">' + quemLabel + ' — ' + fmtDate(reg.data) + '</div>';
-    html += '<div class="li-sub">' + reg.dormir + ' → ' + reg.acordar + (reg.intervalo ? ' (−' + reg.intervalo + 'min acordado)' : '') + ' · sono real: ' + minParaHoras(dur) + ' · ' + (reg.despertares || 0) + ' despertar(es)</div>';
-    if (reg.obs) html += '<div class="li-sub">' + esc(reg.obs) + '</div>';
-    html += '</div>';
-    html += '<div class="li-actions"><button onclick="editarSono(\'' + reg._quem + '\',' + reg.id + ')">✏️</button><button onclick="excluirSono(\'' + reg._quem + '\',' + reg.id + ')">🗑</button></div>';
-    html += '</div>';
-  }
-  document.getElementById('sonoLista').innerHTML = html;
-}
-
-function editarSono(quem, id) {
-  window._camposTemp = {};
-  var arr = window.ST[quem].sono;
-  var reg = null;
-  for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { reg = arr[i]; break; }
-  if (!reg) return;
-  window._sel = {};
-  window._sel.sonoQuem = quem;
-  window._editId.sono = { quem: quem, id: id };
-  window._editBuffer.sono = { dormir: reg.dormir, acordar: reg.acordar, data: reg.data, despertares: reg.despertares, intervalo: reg.intervalo, obs: reg.obs };
-  limparValoresPendentes(['sonoDormir', 'sonoAcordar', 'sonoData']);
-  renderSono();
-}
-window.editarSono = editarSono;
-
-function salvarSono() {
-  var quem = window._sel.sonoQuem;
-  if (!quem) { alert('Selecione quem (Tarcísio ou Aline)'); return; }
-  var dormir = valorPendente('sonoDormir', eb('sono', 'dormir'));
-  var acordar = valorPendente('sonoAcordar', eb('sono', 'acordar'));
-  var data = valorPendente('sonoData', eb('sono', 'data', hojeISO())) || hojeISO();
-  if (!dormir || !acordar) { alert('Preencha os horários'); return; }
-  var editando = window._editId.sono;
-  var reg = {
-    id: editando ? editando.id : uid(),
-    data: data,
-    dormir: dormir,
-    acordar: acordar,
-    despertares: Number(document.getElementById('sonoDespertares').value) || 0,
-    intervalo: Number(document.getElementById('sonoIntervalo').value) || 0,
-    obs: document.getElementById('sonoObs').value || '',
-    registradoPor: window._userName || null
-  };
-  if (editando) {
-    var arrAntigo = window.ST[editando.quem].sono;
-    for (var i = 0; i < arrAntigo.length; i++) if (arrAntigo[i].id === editando.id) { arrAntigo.splice(i, 1); break; }
-    window._editId.sono = null;
-    window._editBuffer.sono = null;
-  }
-  window.ST[quem].sono.push(reg);
-  window.saveState();
-  window._sel = {};
-  window._camposTemp = {};
-  limparValoresPendentes(['sonoDormir', 'sonoAcordar', 'sonoData']);
-  renderSono();
-  fecharModal('modal-form-sono');
-  mostrarToast('Sono registrado ✅');
-}
-window.salvarSono = salvarSono;
-
-function excluirSono(quem, id) {
-  if (!confirm('Excluir este registro de sono?')) return;
-  var arr = window.ST[quem].sono;
-  for (var i = 0; i < arr.length; i++) {
-    if (arr[i].id === id) { arr.splice(i, 1); break; }
-  }
-  window.saveState();
-  renderSono();
-}
-window.excluirSono = excluirSono;
 
 // ===================== TREINO =====================
 var TIPOS_TREINO = [
@@ -1013,177 +778,19 @@ function excluirTreino(quem, id) {
 window.excluirTreino = excluirTreino;
 
 // ===================== TEMPO JUNTOS =====================
-var TIPOS_JUNTOS = [
-  { v: 'jantar_fora', l: '🍽️ Jantar/Almoço fora' }, { v: 'jantar_casa', l: '🏠 Jantar em casa a dois' },
-  { v: 'serie_filme', l: '📺 Série/filme' }, { v: 'passeio', l: '🚶 Passeio juntos' },
-  { v: 'shopping', l: '🛍️ Shopping' }, { v: 'poker', l: '🃏 Poker' },
-  { v: 'receber_pessoas', l: '🏡 Receber pessoas em casa' }, { v: 'casa_amigos', l: '👥 Casa de amigos' },
-  { v: 'museu', l: '🏛️ Museu' }, { v: 'hotel', l: '🏨 Hotel' },
-  { v: 'parque', l: '🌳 Parque' }, { v: 'piscina', l: '🏊 Piscina' },
-  { v: 'praia', l: '🏖️ Praia' }, { v: 'outro', l: '➕ Outro' }
-];
-
-function juntosQuemLabel(v) {
-  if (v === 'tarcisio') return '👨 Tarcísio';
-  if (v === 'aline') return '👩 Aline';
-  if (v === 'familia') return '👨‍👩‍👦‍👦 Família';
-  return '👫 Casal';
-}
-
-function tipoJuntosLabel(v) {
-  for (var i = 0; i < TIPOS_JUNTOS.length; i++) if (TIPOS_JUNTOS[i].v === v) return TIPOS_JUNTOS[i].l;
-  return v;
-}
-
-function renderJuntos() {
-  var modalAbertoAntes_renderJuntos = modalEstaAberto('modal-form-juntos');
-  var el = document.getElementById('sec-juntos');
-  var editando = window._editId.juntos;
+// ===================== VIAGENS (viagem-mãe / sub-viagem) =====================
+function renderViagens() {
+  var el = document.getElementById('sec-viagens');
   var html = '';
-  html += renderInsightLazerCard();
-  html += '<div class="modal-bg" id="modal-form-juntos"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-juntos\')">✕</button><div class="card-title">🎉 ' + (editando ? 'Editar evento de lazer' : 'Registrar tempo juntos') + '</div>';
-  html += '<div class="field"><label>Quem participou</label><div class="pill-row">';
-  html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('juntosQuem', 'tarcisio') + '" onclick="selectSingle(\'juntosQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
-  html += '<button type="button" class="quem-btn q-aline' + pillOn('juntosQuem', 'aline') + '" onclick="selectSingle(\'juntosQuem\',\'aline\',this)">👩 Aline</button>';
-  html += '<button type="button" class="quem-btn q-juntos' + pillOn('juntosQuem', 'casal') + '" onclick="selectSingle(\'juntosQuem\',\'casal\',this)">👫 Casal</button>';
-  html += '<button type="button" class="quem-btn q-juntos' + pillOn('juntosQuem', 'familia') + '" onclick="selectSingle(\'juntosQuem\',\'familia\',this)">👨‍👩‍👦‍👦 Família</button>';
-  html += '</div></div>';
-  html += '<div class="field"><label>Tipo</label><div class="pill-row">';
-  for (var i = 0; i < TIPOS_JUNTOS.length; i++) html += '<button type="button" class="tipo-pill' + pillOn('juntosTipo', TIPOS_JUNTOS[i].v) + '" onclick="selectSingle(\'juntosTipo\',\'' + TIPOS_JUNTOS[i].v + '\',this)">' + TIPOS_JUNTOS[i].l + '</button>';
-  html += '</div></div>';
-  html += '<div class="field"><label>Contexto</label><div class="pill-row">';
-  html += '<button type="button" class="tipo-pill' + pillOn('juntosContexto', 'natal') + '" onclick="selectSingle(\'juntosContexto\',\'natal\',this)">🏠 Cidade natal</button>';
-  html += '<button type="button" class="tipo-pill' + pillOn('juntosContexto', 'viagem') + '" onclick="selectSingle(\'juntosContexto\',\'viagem\',this)">✈️ Viagem</button>';
-  html += '</div></div>';
-  if (window._sel.juntosContexto === 'viagem') {
-    html += '<div class="field"><label>Qual viagem?</label><div class="pill-row">';
-    var todasViagensForm = window.ST.viagens.lista.slice().sort(function (a, b) { return a.dataInicio < b.dataInicio ? 1 : -1; });
-    if (todasViagensForm.length === 0) html += '<div class="li-sub">Nenhuma viagem cadastrada ainda — cadastre uma mais abaixo.</div>';
-    for (var vi = 0; vi < todasViagensForm.length; vi++) {
-      html += '<button type="button" class="tipo-pill' + pillOn('juntosViagemId', String(todasViagensForm[vi].id)) + '" onclick="selectSingle(\'juntosViagemId\',\'' + todasViagensForm[vi].id + '\',this)">' + esc(todasViagensForm[vi].nome) + '</button>';
-    }
-    html += '</div></div>';
-  }
-  html += '<div class="field"><label>Data</label>' + campoModalHtml('juntosData', 'date', valorPendente('juntosData', eb('juntos', 'data', hojeISO())), 'Data do evento', 'renderJuntos') + '</div>';
-  html += '<div class="field"><label>Duração (min, opcional)</label><input class="input" type="number" id="juntosDuracao" value="' + valorCampo('juntosDuracao', eb('juntos', 'duracao')) + '"></div>';
-  html += '<div class="field"><label>Observação (opcional)</label><textarea class="input" id="juntosObs">' + valorCampo('juntosObs', eb('juntos', 'obs')) + '</textarea></div>';
-  html += '<button class="btn btn-primary" onclick="salvarJuntos()">' + (editando ? 'Salvar edição' : 'Salvar registro') + '</button>';
-  if (editando) html += ' <button class="btn btn-ghost" onclick="cancelarEdicao(\'juntos\')" style="margin-top:8px;">Cancelar edição</button>';
-  html += '</div></div>';
-  html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('juntos') + '</div>';
-  html += renderStatsJuntos();
-  html += renderGraficoBarrasLazer();
+  html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('viagens') + '</div>';
   html += renderStatsViagens();
   html += renderViagensCard();
-  html += '<div class="card"><div class="card-title">Histórico</div><div id="juntosLista"></div></div>';
   el.innerHTML = html;
-  renderListaJuntos();
   renderListaViagens();
-  if (editando || modalAbertoAntes_renderJuntos) abrirModal('modal-form-juntos');
 }
 
-function renderStatsJuntos() {
-  var arr = filtrarPeriodo(window.ST.juntos.momentos, 'data', 'juntos');
-  var contagem = {}, ultimo = {}, porQuem = { tarcisio: 0, aline: 0, casal: 0, familia: 0 };
-  var porTipoQuem = {};
-  for (var i = 0; i < TIPOS_JUNTOS.length; i++) { contagem[TIPOS_JUNTOS[i].v] = 0; porTipoQuem[TIPOS_JUNTOS[i].v] = { tarcisio: 0, aline: 0, casal: 0, familia: 0 }; }
-  for (var j = 0; j < arr.length; j++) {
-    var r = arr[j];
-    contagem[r.tipo] = (contagem[r.tipo] || 0) + 1;
-    porQuem[r.quem] = (porQuem[r.quem] || 0) + 1;
-    if (!porTipoQuem[r.tipo]) porTipoQuem[r.tipo] = { tarcisio: 0, aline: 0, casal: 0, familia: 0 };
-    porTipoQuem[r.tipo][r.quem] = (porTipoQuem[r.tipo][r.quem] || 0) + 1;
-    if (!ultimo[r.tipo] || r.data > ultimo[r.tipo]) ultimo[r.tipo] = r.data;
-  }
-  var html = '<div class="card"><div class="card-title">Por pessoa</div><div class="stat-grid">';
-  html += '<div class="stat-box"><div class="num">' + (porQuem.tarcisio || 0) + '</div><div class="lbl">👨 Tarcísio</div></div>';
-  html += '<div class="stat-box"><div class="num">' + (porQuem.aline || 0) + '</div><div class="lbl">👩 Aline</div></div>';
-  html += '<div class="stat-box"><div class="num">' + (porQuem.casal || 0) + '</div><div class="lbl">👫 Casal</div></div>';
-  html += '<div class="stat-box"><div class="num">' + (porQuem.familia || 0) + '</div><div class="lbl">👨‍👩‍👦‍👦 Família</div></div>';
-  html += '</div></div>';
-  html += '<div class="card"><div class="card-title">Por tipo de evento e pessoa</div><table class="tbl"><tr><th>Tipo</th><th>👨</th><th>👩</th><th>👫</th><th>👨‍👩‍👦‍👦</th><th>Última vez</th></tr>';
-  for (var k = 0; k < TIPOS_JUNTOS.length; k++) {
-    var t = TIPOS_JUNTOS[k];
-    if ((contagem[t.v] || 0) === 0) continue;
-    var pq = porTipoQuem[t.v];
-    var dias = ultimo[t.v] ? diffDias(ultimo[t.v], hojeISO()) + 'd atrás' : '—';
-    html += '<tr><td>' + t.l + '</td><td>' + (pq.tarcisio || 0) + '</td><td>' + (pq.aline || 0) + '</td><td>' + (pq.casal || 0) + '</td><td>' + (pq.familia || 0) + '</td><td>' + dias + '</td></tr>';
-  }
-  html += '</table></div>';
-  return html;
-}
-
-function renderListaJuntos() {
-  var arr = window.ST.juntos.momentos.slice().sort(function (a, b) { return a.data < b.data ? 1 : -1; });
-  var html = '';
-  if (arr.length === 0) html = '<div class="li-sub">Nenhum registro ainda.</div>';
-  for (var i = 0; i < arr.length; i++) {
-    var reg = arr[i];
-    html += '<div class="list-item"><div>';
-    html += '<div class="li-main">' + tipoJuntosLabel(reg.tipo) + ' — ' + juntosQuemLabel(reg.quem) + '</div>';
-    html += '<div class="li-sub">' + fmtDate(reg.data) + (reg.duracao ? ' · ' + reg.duracao + ' min' : '') + '</div>';
-    if (reg.contexto === 'viagem') {
-      var nomeViagem = null;
-      for (var vv = 0; vv < window.ST.viagens.lista.length; vv++) if (window.ST.viagens.lista[vv].id === reg.viagemId) { nomeViagem = window.ST.viagens.lista[vv].nome; break; }
-      html += '<div class="li-sub">✈️ ' + (nomeViagem ? esc(nomeViagem) : 'Viagem') + '</div>';
-    }
-    if (reg.obs) html += '<div class="li-sub">' + esc(reg.obs) + '</div>';
-    html += '</div><div class="li-actions"><button onclick="editarJuntos(' + reg.id + ')">✏️</button><button onclick="excluirJuntos(' + reg.id + ')">🗑</button></div></div>';
-  }
-  document.getElementById('juntosLista').innerHTML = html;
-}
-
-function editarJuntos(id) {
-  window._camposTemp = {};
-  var arr = window.ST.juntos.momentos;
-  var reg = null;
-  for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { reg = arr[i]; break; }
-  if (!reg) return;
-  window._sel = {};
-  window._sel.juntosQuem = reg.quem;
-  window._sel.juntosTipo = reg.tipo;
-  window._sel.juntosContexto = reg.contexto || 'natal';
-  window._sel.juntosViagemId = reg.viagemId ? String(reg.viagemId) : null;
-  window._editId.juntos = { id: id };
-  window._editBuffer.juntos = { data: reg.data, duracao: reg.duracao, obs: reg.obs };
-  limparValoresPendentes(['juntosData']);
-  renderJuntos();
-}
-window.editarJuntos = editarJuntos;
-
-function salvarJuntos() {
-  var quem = window._sel.juntosQuem;
-  var tipo = window._sel.juntosTipo;
-  if (!tipo) { alert('Selecione o tipo'); return; }
-  var contexto = window._sel.juntosContexto || 'natal';
-  var viagemId = (contexto === 'viagem' && window._sel.juntosViagemId) ? Number(window._sel.juntosViagemId) : null;
-  var editando = window._editId.juntos;
-  var reg = {
-    id: editando ? editando.id : uid(), data: valorPendente('juntosData', eb('juntos', 'data', hojeISO())) || hojeISO(),
-    quem: quem || 'casal', tipo: tipo, contexto: contexto, viagemId: viagemId,
-    duracao: Number(document.getElementById('juntosDuracao').value) || null,
-    obs: document.getElementById('juntosObs').value || '', registradoPor: window._userName || null
-  };
-  if (editando) {
-    var arrAntigo = window.ST.juntos.momentos;
-    for (var i = 0; i < arrAntigo.length; i++) if (arrAntigo[i].id === editando.id) { arrAntigo.splice(i, 1); break; }
-    window._editId.juntos = null;
-    window._editBuffer.juntos = null;
-  }
-  window.ST.juntos.momentos.push(reg);
-  window.saveState();
-  limparValoresPendentes(['juntosData']);
-  window._sel = {};
-  window._camposTemp = {};
-  renderJuntos();
-  fecharModal('modal-form-juntos');
-  mostrarToast('Lazer registrado ✅');
-}
-window.salvarJuntos = salvarJuntos;
-
-// ===================== VIAGENS (viagem-mãe / sub-viagem) =====================
 function renderStatsViagens() {
-  var todasViagens = filtrarPeriodo(window.ST.viagens.lista, 'dataInicio', 'juntos');
+  var todasViagens = filtrarPeriodo(window.ST.viagens.lista, 'dataInicio', 'viagens');
   var porCidade = {}, porHotel = {};
   var diasTotais = 0;
   for (var i = 0; i < todasViagens.length; i++) {
@@ -1231,8 +838,8 @@ function renderViagensCard() {
   html += '<div class="field"><label>País</label><input class="input" id="viagemPais" value="' + eb('viagem', 'pais', 'Brasil') + '"></div>';
   html += '</div>';
   html += '<div class="field"><label>Hotel (opcional)</label><input class="input" id="viagemHotel" placeholder="Ex: Hotel Clara" value="' + eb('viagem', 'hotel') + '"></div>';
-  html += '<div class="field"><label>Data de início</label>' + campoModalHtml('viagemDataInicio', 'date', valorPendente('viagemDataInicio', eb('viagem', 'dataInicio', hojeISO())), 'Início da viagem', 'renderJuntos') + '</div>';
-  html += '<div class="field"><label>Data de fim</label>' + campoModalHtml('viagemDataFim', 'date', valorPendente('viagemDataFim', eb('viagem', 'dataFim')), 'Fim da viagem', 'renderJuntos') + '</div>';
+  html += '<div class="field"><label>Data de início</label>' + campoModalHtml('viagemDataInicio', 'date', valorPendente('viagemDataInicio', eb('viagem', 'dataInicio', hojeISO())), 'Início da viagem', 'renderViagens') + '</div>';
+  html += '<div class="field"><label>Data de fim</label>' + campoModalHtml('viagemDataFim', 'date', valorPendente('viagemDataFim', eb('viagem', 'dataFim')), 'Fim da viagem', 'renderViagens') + '</div>';
   html += '<div class="field"><label>Faz parte de outra viagem? (opcional)</label><div class="pill-row">';
   html += '<button type="button" class="tipo-pill' + pillOn('viagemPaiId', '') + '" onclick="selectSingle(\'viagemPaiId\',\'\',this)">Nenhuma (viagem principal)</button>';
   var topo = window.ST.viagens.lista.filter(function (v) { return !v.viagemPaiId && (!editando || v.id !== editando.id); });
@@ -1282,7 +889,7 @@ function editarViagem(id) {
   window._editBuffer.viagem = { nome: v.nome, cidade: v.cidade, pais: v.pais, hotel: v.hotel, dataInicio: v.dataInicio, dataFim: v.dataFim };
   window._sel.viagemPaiId = v.viagemPaiId ? String(v.viagemPaiId) : '';
   limparValoresPendentes(['viagemDataInicio', 'viagemDataFim']);
-  renderJuntos();
+  renderViagens();
 }
 window.editarViagem = editarViagem;
 
@@ -1291,7 +898,7 @@ function cancelarEdicaoViagem() {
   window._editBuffer.viagem = null;
   window._sel.viagemPaiId = null;
   limparValoresPendentes(['viagemDataInicio', 'viagemDataFim']);
-  renderJuntos();
+  renderViagens();
 }
 window.cancelarEdicaoViagem = cancelarEdicaoViagem;
 
@@ -1325,7 +932,7 @@ function salvarViagem() {
   window.saveState();
   window._sel.viagemPaiId = null;
   limparValoresPendentes(['viagemDataInicio', 'viagemDataFim']);
-  renderJuntos();
+  renderViagens();
 }
 window.salvarViagem = salvarViagem;
 
@@ -1335,18 +942,10 @@ function excluirViagem(id) {
   for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { arr.splice(i, 1); break; }
   for (var j = 0; j < arr.length; j++) if (arr[j].viagemPaiId === id) arr[j].viagemPaiId = null;
   window.saveState();
-  renderJuntos();
+  renderViagens();
 }
 window.excluirViagem = excluirViagem;
 
-function excluirJuntos(id) {
-  if (!confirm('Excluir este registro?')) return;
-  var arr = window.ST.juntos.momentos;
-  for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { arr.splice(i, 1); break; }
-  window.saveState();
-  renderJuntos();
-}
-window.excluirJuntos = excluirJuntos;
 
 // ===================== INTIMIDADE =====================
 function renderIntimidade() {
@@ -1386,7 +985,6 @@ function renderIntimidade() {
   html += '<div class="card"><div class="card-title">Estatísticas</div>' + renderPeriodoPicker('intimidade') + '</div>';
   html += renderStatsIntimidade();
   html += renderMetaIntimidadeCard();
-  html += renderCruzamentoLazerIntimidadeCard();
   html += '<div class="card"><div class="card-title">Histórico</div><div id="intimLista"></div></div>';
   el.innerHTML = html;
   renderListaIntimidade();
@@ -2110,23 +1708,12 @@ function renderComparativo() {
   html += '<button onclick="setPeriodo(\'tudo\',this)">Tudo</button>';
   html += '</div>';
 
-  var sonoT = filtrar(window.ST.tarcisio.sono, 'data');
-  var sonoA = filtrar(window.ST.aline.sono, 'data');
   var treinoT = filtrar(window.ST.tarcisio.treinos, 'data');
   var treinoA = filtrar(window.ST.aline.treinos, 'data');
   var saudeT = filtrar(window.ST.tarcisio.doencas, 'inicio');
   var saudeA = filtrar(window.ST.aline.doencas, 'inicio');
   var alcoolT = filtrar(window.ST.tarcisio.alcool, 'data');
   var alcoolA = filtrar(window.ST.aline.alcool, 'data');
-
-  var durT = [], durA = [];
-  for (var i = 0; i < sonoT.length; i++) { var d = calcSonoReal(sonoT[i].dormir, sonoT[i].acordar, sonoT[i].intervalo); if (d) durT.push(d); }
-  for (var j = 0; j < sonoA.length; j++) { var d2 = calcSonoReal(sonoA[j].dormir, sonoA[j].acordar, sonoA[j].intervalo); if (d2) durA.push(d2); }
-
-  html += '<div class="card"><div class="card-title">😴 Sono</div><div class="stat-grid">';
-  html += '<div class="stat-box"><div class="num">' + minParaHoras(media(durT)) + '</div><div class="lbl">Tarcísio</div></div>';
-  html += '<div class="stat-box"><div class="num">' + minParaHoras(media(durA)) + '</div><div class="lbl">Aline</div></div>';
-  html += '</div></div>';
 
   html += '<div class="card"><div class="card-title">🏃 Atividade física</div><div class="stat-grid">';
   html += '<div class="stat-box"><div class="num">' + treinoT.length + '</div><div class="lbl">Treinos Tarcísio</div></div>';
@@ -2157,8 +1744,6 @@ function renderEvolucaoMensal() {
     meses[k][quem][campo] = meses[k][quem][campo] || [];
     meses[k][quem][campo].push(valor);
   }
-  for (var i = 0; i < window.ST.tarcisio.sono.length; i++) { var r = window.ST.tarcisio.sono[i]; var d = calcSonoReal(r.dormir, r.acordar, r.intervalo); if (d) reg(r.data, 'sono', 'tarcisio', d); }
-  for (var j = 0; j < window.ST.aline.sono.length; j++) { var r2 = window.ST.aline.sono[j]; var d2 = calcSonoReal(r2.dormir, r2.acordar, r2.intervalo); if (d2) reg(r2.data, 'sono', 'aline', d2); }
   for (var k = 0; k < window.ST.tarcisio.treinos.length; k++) reg(window.ST.tarcisio.treinos[k].data, 'treino', 'tarcisio', 1);
   for (var l = 0; l < window.ST.aline.treinos.length; l++) reg(window.ST.aline.treinos[l].data, 'treino', 'aline', 1);
   for (var m = 0; m < window.ST.tarcisio.doencas.length; m++) reg(window.ST.tarcisio.doencas[m].inicio, 'saude', 'tarcisio', 1);
@@ -2166,212 +1751,51 @@ function renderEvolucaoMensal() {
 
   var chaves = Object.keys(meses).sort();
   var html = '<div class="card"><div class="card-title">Evolução mês a mês</div>';
-  html += '<table class="tbl"><tr><th>Mês</th><th>Sono T</th><th>Sono A</th><th>Treinos T</th><th>Treinos A</th><th>Saúde T</th><th>Saúde A</th></tr>';
+  html += '<table class="tbl"><tr><th>Mês</th><th>Treinos T</th><th>Treinos A</th><th>Saúde T</th><th>Saúde A</th></tr>';
   for (var o = 0; o < chaves.length; o++) {
     var ch = chaves[o];
     var mm = meses[ch];
-    var sT = mm.tarcisio.sono ? minParaHoras(media(mm.tarcisio.sono)) : '—';
-    var sA = mm.aline.sono ? minParaHoras(media(mm.aline.sono)) : '—';
     var tT = mm.tarcisio.treino ? mm.tarcisio.treino.length : 0;
     var tA = mm.aline.treino ? mm.aline.treino.length : 0;
     var hT = mm.tarcisio.saude ? mm.tarcisio.saude.length : 0;
     var hA = mm.aline.saude ? mm.aline.saude.length : 0;
-    html += '<tr><td>' + ch + '</td><td>' + sT + '</td><td>' + sA + '</td><td>' + tT + '</td><td>' + tA + '</td><td>' + hT + '</td><td>' + hA + '</td></tr>';
+    html += '<tr><td>' + ch + '</td><td>' + tT + '</td><td>' + tA + '</td><td>' + hT + '</td><td>' + hA + '</td></tr>';
   }
   html += '</table></div>';
   return html;
 }
 
 // ===================== INSIGHTS (correlações fixas) =====================
-function sonoUnificado() {
-  var out = [];
-  for (var i = 0; i < window.ST.tarcisio.sono.length; i++) {
-    var r = window.ST.tarcisio.sono[i];
-    out.push({ quem: 'tarcisio', data: r.data, dormir: r.dormir, min: calcSonoReal(r.dormir, r.acordar, r.intervalo), desp: r.despertares || 0 });
-  }
-  for (var j = 0; j < window.ST.aline.sono.length; j++) {
-    var r2 = window.ST.aline.sono[j];
-    out.push({ quem: 'aline', data: r2.data, dormir: r2.dormir, min: calcSonoReal(r2.dormir, r2.acordar, r2.intervalo), desp: r2.despertares || 0 });
-  }
-  return out;
-}
-
-function bucketFaixaHorario(hhmm) {
-  var m = horaParaMin(hhmm);
-  if (m === null) return null;
-  if (m < 22 * 60 && m >= 12 * 60) return 'Antes das 22h';
-  if (m >= 22 * 60 && m < 23 * 60) return '22h–23h';
-  if (m >= 23 * 60 && m < 24 * 60) return '23h–00h';
-  return 'Depois da meia-noite';
-}
-
-function treinoNoDia(quem, data) {
-  var arr = window.ST[quem].treinos.concat(window.ST.tarcisio.treinos.filter === undefined ? [] : []);
-  var lista = window.ST[quem].treinos;
-  var achou = null;
-  for (var i = 0; i < lista.length; i++) if (lista[i].data === data) achou = lista[i];
-  if (!achou) return 'Sem treino';
-  if (achou.intensidade === 'leve') return 'Treino leve';
-  if (achou.intensidade === 'intensa') return 'Treino intenso';
-  return 'Treino moderado';
-}
-
-function alcoolDiaAnterior(quem, data) {
-  var alvo = quem === 'juntos' ? 'tarcisio' : quem;
-  var lista = window.ST[alvo].alcool;
-  var d = new Date(data + 'T00:00:00');
-  d.setDate(d.getDate() - 1);
-  var iso = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-  var total = 0;
-  for (var i = 0; i < lista.length; i++) if (lista[i].data === iso) total += (lista[i].quantidade || 0);
-  if (total === 0) return 'Sem álcool';
-  if (total <= 2) return 'Pouco (1–2)';
-  if (total <= 4) return 'Moderado (3–4)';
-  return 'Muito (5+)';
-}
-
-function saudeNoDia(quem, data) {
-  var lista = window.ST[quem].doencas;
-  for (var i = 0; i < lista.length; i++) {
-    var r = lista[i];
-    var fimOk = r.fim ? data <= r.fim : true;
-    if (data >= r.inicio && fimOk) return 'Doente';
-  }
-  return 'Saudável';
-}
-
-function tabelaFaixas(titulo, ordem, mapaFaixa) {
-  var html = '<div class="card"><div class="card-title">' + titulo + '</div>';
-  html += '<table class="tbl"><tr><th>Faixa</th><th>Sono médio</th><th>Despertares</th><th>n</th></tr>';
-  var medias = [];
-  for (var i = 0; i < ordem.length; i++) {
-    var f = ordem[i];
-    var dados = mapaFaixa[f] || [];
-    var mins = [], desps = [];
-    for (var j = 0; j < dados.length; j++) { if (dados[j].min) mins.push(dados[j].min); desps.push(dados[j].desp); }
-    medias.push({ faixa: f, sono: media(mins), n: dados.length });
-  }
-  var melhor = null, pior = null;
-  for (var k = 0; k < medias.length; k++) {
-    if (medias[k].sono === null) continue;
-    if (melhor === null || medias[k].sono > medias[melhor].sono) melhor = k;
-    if (pior === null || medias[k].sono < medias[pior].sono) pior = k;
-  }
-  for (var m = 0; m < ordem.length; m++) {
-    var f2 = ordem[m];
-    var dados2 = mapaFaixa[f2] || [];
-    var mins2 = [], desps2 = [];
-    for (var n = 0; n < dados2.length; n++) { if (dados2[n].min) mins2.push(dados2[n].min); desps2.push(dados2[n].desp); }
-    var classe = m === melhor ? 'best' : (m === pior ? 'worst' : '');
-    html += '<tr><td>' + f2 + '</td><td class="' + classe + '">' + minParaHoras(media(mins2)) + '</td><td>' + fmt1(media(desps2)) + '</td><td>' + dados2.length + '</td></tr>';
-  }
-  html += '</table></div>';
-  return html;
-}
-
-window._insightsPessoa = window._insightsPessoa || 'ambos';
-function setInsightsPessoa(v) {
-  window._insightsPessoa = v;
-  renderInsights();
-}
-window.setInsightsPessoa = setInsightsPessoa;
-
 function renderInsights() {
   var el = document.getElementById('sec-insights');
-  var pessoaFiltro = window._insightsPessoa || 'ambos';
-  var sonos = sonoUnificado();
-  if (pessoaFiltro !== 'ambos') sonos = sonos.filter(function (s) { return s.quem === pessoaFiltro; });
   var html = '';
-
-  html += '<div class="card"><div class="card-title">Filtrar por pessoa</div>';
-  html += '<div class="period-pick">';
-  html += '<button type="button" class="' + (pessoaFiltro === 'tarcisio' ? 'on' : '') + '" onclick="setInsightsPessoa(\'tarcisio\')">👨 Tarcísio</button>';
-  html += '<button type="button" class="' + (pessoaFiltro === 'aline' ? 'on' : '') + '" onclick="setInsightsPessoa(\'aline\')">👩 Aline</button>';
-  html += '<button type="button" class="' + (pessoaFiltro === 'ambos' ? 'on' : '') + '" onclick="setInsightsPessoa(\'ambos\')">👫 Ambos</button>';
-  html += '</div>';
-  if (pessoaFiltro === 'tarcisio') html += '<div class="card-sub">Blocos de ciclo menstrual ficam ocultos, já que são exclusivos da Aline.</div>';
-  html += '</div>';
-
-  // Bloco 1: horário de dormir
-  var b1 = {}; var ordem1 = ['Antes das 22h', '22h–23h', '23h–00h', 'Depois da meia-noite'];
-  for (var i = 0; i < ordem1.length; i++) b1[ordem1[i]] = [];
-  for (var s = 0; s < sonos.length; s++) { var f = bucketFaixaHorario(sonos[s].dormir); if (f) b1[f].push(sonos[s]); }
-  html += tabelaFaixas('Bloco 1 — Horário de dormir vs sono', ordem1, b1);
-
-  // Bloco 2: treino no dia
-  var b2 = {}; var ordem2 = ['Sem treino', 'Treino leve', 'Treino moderado', 'Treino intenso'];
-  for (var j = 0; j < ordem2.length; j++) b2[ordem2[j]] = [];
-  for (var s2 = 0; s2 < sonos.length; s2++) { var f2 = treinoNoDia(sonos[s2].quem, sonos[s2].data); b2[f2].push(sonos[s2]); }
-  html += tabelaFaixas('Bloco 2 — Treino no dia vs sono', ordem2, b2);
-
-  // Bloco 3: álcool dia anterior
-  var b3 = {}; var ordem3 = ['Sem álcool', 'Pouco (1–2)', 'Moderado (3–4)', 'Muito (5+)'];
-  for (var k = 0; k < ordem3.length; k++) b3[ordem3[k]] = [];
-  for (var s3 = 0; s3 < sonos.length; s3++) { var f3 = alcoolDiaAnterior(sonos[s3].quem, sonos[s3].data); b3[f3].push(sonos[s3]); }
-  html += tabelaFaixas('Bloco 3 — Álcool no dia anterior vs sono', ordem3, b3);
-
-  // Bloco 4: saúde
-  var b4 = {}; var ordem4 = ['Saudável', 'Doente'];
-  for (var l = 0; l < ordem4.length; l++) b4[ordem4[l]] = [];
-  for (var s4 = 0; s4 < sonos.length; s4++) { var f4 = saudeNoDia(sonos[s4].quem, sonos[s4].data); b4[f4].push(sonos[s4]); }
-  html += tabelaFaixas('Bloco 4 — Saúde vs sono', ordem4, b4);
 
   var ordem5 = ['Menstruação', 'Folicular', 'Fértil', 'Lútea', 'TPM'];
   var encontros = window.ST.intimidade.encontros;
 
-  if (pessoaFiltro !== 'tarcisio') {
-    // Bloco 5: fase do ciclo vs sono da Aline
-    var sonosAline = sonoUnificado().filter(function (s) { return s.quem === 'aline'; });
-    var b5 = {};
-    for (var m2 = 0; m2 < ordem5.length; m2++) b5[ordem5[m2]] = [];
-    for (var s5 = 0; s5 < sonosAline.length; s5++) {
-      var fase5 = calcFaseCiclo(sonosAline[s5].data, window.ST.aline.ciclos);
-      if (fase5) b5[fase5.fase].push(sonosAline[s5]);
-    }
-    html += tabelaFaixas('Bloco 5 — Fase do ciclo vs sono da Aline', ordem5, b5);
-
-    // Bloco 6: fase do ciclo vs intimidade
-    var contFase = {}; for (var m3 = 0; m3 < ordem5.length; m3++) contFase[ordem5[m3]] = { consumado: 0, naoConsumado: 0 };
-    for (var e = 0; e < encontros.length; e++) {
-      var fe = calcFaseCiclo(encontros[e].data, window.ST.aline.ciclos);
-      if (!fe) continue;
-      if (encontros[e].consumado === 'sim') contFase[fe.fase].consumado++; else contFase[fe.fase].naoConsumado++;
-    }
-    var html6 = '<div class="card"><div class="card-title">Bloco 6 — Fase do ciclo vs intimidade</div><table class="tbl"><tr><th>Fase</th><th>Consumados</th><th>Não consumados</th></tr>';
-    for (var m4 = 0; m4 < ordem5.length; m4++) { var cf = contFase[ordem5[m4]]; html6 += '<tr><td>' + ordem5[m4] + '</td><td>' + cf.consumado + '</td><td>' + cf.naoConsumado + '</td></tr>'; }
-    html6 += '</table></div>';
-    html += html6;
+  // Bloco: fase do ciclo vs intimidade
+  var contFase = {}; for (var m3 = 0; m3 < ordem5.length; m3++) contFase[ordem5[m3]] = { consumado: 0, naoConsumado: 0 };
+  for (var e = 0; e < encontros.length; e++) {
+    var fe = calcFaseCiclo(encontros[e].data, window.ST.aline.ciclos);
+    if (!fe) continue;
+    if (encontros[e].consumado === 'sim') contFase[fe.fase].consumado++; else contFase[fe.fase].naoConsumado++;
   }
+  var html6 = '<div class="card"><div class="card-title">Fase do ciclo vs intimidade</div><table class="tbl"><tr><th>Fase</th><th>Consumados</th><th>Não consumados</th></tr>';
+  for (var m4 = 0; m4 < ordem5.length; m4++) { var cf = contFase[ordem5[m4]]; html6 += '<tr><td>' + ordem5[m4] + '</td><td>' + cf.consumado + '</td><td>' + cf.naoConsumado + '</td></tr>'; }
+  html6 += '</table></div>';
+  html += html6;
 
-  // Bloco 7: intimidade vs sono da noite seguinte (usa o filtro de pessoa selecionado)
-  var comEncontro = [], semEncontro = [];
-  var datasEncontro = {};
-  for (var e2 = 0; e2 < encontros.length; e2++) datasEncontro[encontros[e2].data] = true;
-  for (var s7 = 0; s7 < sonos.length; s7++) {
-    if (datasEncontro[sonos[s7].data]) comEncontro.push(sonos[s7]); else semEncontro.push(sonos[s7]);
+  // Bloco: iniciativa por fase
+  var inicPorFase = {}; for (var m5 = 0; m5 < ordem5.length; m5++) inicPorFase[ordem5[m5]] = { tarcisio: 0, aline: 0, mutuo: 0 };
+  for (var e3 = 0; e3 < encontros.length; e3++) {
+    var fe2 = calcFaseCiclo(encontros[e3].data, window.ST.aline.ciclos);
+    if (!fe2) continue;
+    inicPorFase[fe2.fase][encontros[e3].iniciativa] = (inicPorFase[fe2.fase][encontros[e3].iniciativa] || 0) + 1;
   }
-  var minsCom = [], minsSem = [];
-  for (var x = 0; x < comEncontro.length; x++) if (comEncontro[x].min) minsCom.push(comEncontro[x].min);
-  for (var y = 0; y < semEncontro.length; y++) if (semEncontro[y].min) minsSem.push(semEncontro[y].min);
-  var html7 = '<div class="card"><div class="card-title">Bloco 7 — Intimidade vs sono</div><table class="tbl"><tr><th>Noite</th><th>Sono médio</th><th>n</th></tr>';
-  html7 += '<tr><td>Após encontro íntimo</td><td>' + minParaHoras(media(minsCom)) + '</td><td>' + minsCom.length + '</td></tr>';
-  html7 += '<tr><td>Sem encontro</td><td>' + minParaHoras(media(minsSem)) + '</td><td>' + minsSem.length + '</td></tr>';
-  html7 += '</table></div>';
-  html += html7;
-
-  if (pessoaFiltro !== 'tarcisio') {
-    // Bloco 8: iniciativa por fase
-    var inicPorFase = {}; for (var m5 = 0; m5 < ordem5.length; m5++) inicPorFase[ordem5[m5]] = { tarcisio: 0, aline: 0, mutuo: 0 };
-    for (var e3 = 0; e3 < encontros.length; e3++) {
-      var fe2 = calcFaseCiclo(encontros[e3].data, window.ST.aline.ciclos);
-      if (!fe2) continue;
-      inicPorFase[fe2.fase][encontros[e3].iniciativa] = (inicPorFase[fe2.fase][encontros[e3].iniciativa] || 0) + 1;
-    }
-    var html8 = '<div class="card"><div class="card-title">Bloco 8 — Iniciativa por fase do ciclo</div><table class="tbl"><tr><th>Fase</th><th>Tarcísio</th><th>Aline</th><th>Mútuo</th></tr>';
-    for (var m6 = 0; m6 < ordem5.length; m6++) { var ip = inicPorFase[ordem5[m6]]; html8 += '<tr><td>' + ordem5[m6] + '</td><td>' + (ip.tarcisio || 0) + '</td><td>' + (ip.aline || 0) + '</td><td>' + (ip.mutuo || 0) + '</td></tr>'; }
-    html8 += '</table></div>';
-    html += html8;
-  }
+  var html8 = '<div class="card"><div class="card-title">Iniciativa por fase do ciclo</div><table class="tbl"><tr><th>Fase</th><th>Tarcísio</th><th>Aline</th><th>Mútuo</th></tr>';
+  for (var m6 = 0; m6 < ordem5.length; m6++) { var ip = inicPorFase[ordem5[m6]]; html8 += '<tr><td>' + ordem5[m6] + '</td><td>' + (ip.tarcisio || 0) + '</td><td>' + (ip.aline || 0) + '</td><td>' + (ip.mutuo || 0) + '</td></tr>'; }
+  html8 += '</table></div>';
+  html += html8;
 
   html += '<div class="card"><div class="card-title">✨ Análise por IA (opcional)</div>';
   html += '<button class="btn btn-primary" onclick="gerarInsightsIA()">Gerar análise com IA</button>';
@@ -2599,17 +2023,14 @@ function excluirBiblia(id) {
 window.excluirBiblia = excluirBiblia;
 
 // ===================== REGISTRO DE RERENDER PARA FILTROS DE PERÍODO =====================
-registrarRerender('sono', renderSono);
 registrarRerender('treino', renderTreino);
-registrarRerender('juntos', renderJuntos);
+registrarRerender('viagens', renderViagens);
 registrarRerender('intimidade', renderIntimidade);
 registrarRerender('saude', renderSaude);
 registrarRerender('alcool', renderAlcool);
 
 // ===================== REGISTRO DE RERENDER PARA CANCELAR EDIÇÃO =====================
-MAPA_RERENDER_MODULO.sono = renderSono;
 MAPA_RERENDER_MODULO.treino = renderTreino;
-MAPA_RERENDER_MODULO.juntos = renderJuntos;
 MAPA_RERENDER_MODULO.intimidade = renderIntimidade;
 MAPA_RERENDER_MODULO.saude = renderSaude;
 MAPA_RERENDER_MODULO.ciclo = renderCiclo;
@@ -3239,19 +2660,6 @@ function abrirModalReferenciaAlcool() {
 window.abrirModalReferenciaAlcool = abrirModalReferenciaAlcool;
 
 // ===================== INSIGHT: LAZER =====================
-function renderInsightLazerCard() {
-  var arr = window.ST.juntos.momentos.filter(function (m) { return m.quem === 'casal'; }).slice().sort(function (a, b) { return a.data < b.data ? 1 : -1; });
-  var frase;
-  if (arr.length === 0) {
-    frase = 'Nenhum programa a dois (Casal) registrado ainda.';
-  } else {
-    var ultimo = arr[0];
-    var dias = diffDias(ultimo.data, hojeISO());
-    frase = dias === 0 ? 'Programa a dois hoje mesmo (' + tipoJuntosLabel(ultimo.tipo) + ')! 🎉' : 'Já se passaram ' + dias + ' dia(s) desde o último programa a dois (' + tipoJuntosLabel(ultimo.tipo) + ', ' + fmtDate(ultimo.data) + ').';
-  }
-  return '<div class="card ai-box"><div class="card-title">💡 Insight</div>' + frase + '</div>';
-}
-
 // ===================== INSIGHT + META + CRUZAMENTO: INTIMIDADE =====================
 function renderInsightIntimidadeCard() {
   var arr = window.ST.intimidade.encontros;
@@ -3324,32 +2732,6 @@ function salvarMetaIntimidade() {
   renderIntimidade();
 }
 window.salvarMetaIntimidade = salvarMetaIntimidade;
-
-function renderCruzamentoLazerIntimidadeCard() {
-  var html = '<div class="card"><div class="card-title">🔗 Lazer (casal) × Intimidade</div>';
-  html += '<div class="card-sub">Frequência dos programas a dois e da intimidade, semana a semana, para ver se uma acompanha a outra.</div>';
-  html += '<table class="tbl"><tr><th>Semana</th><th>Lazer a dois</th><th>Tentativas</th><th>Consumados</th></tr>';
-  for (var s = 7; s >= 0; s--) {
-    var inicioJanela = s * 7, fimJanela = s * 7 + 6;
-    var lazerCount = 0, tentativas = 0, consumados = 0;
-    for (var i = 0; i < window.ST.juntos.momentos.length; i++) {
-      if (window.ST.juntos.momentos[i].quem !== 'casal') continue;
-      var d1 = diffDias(window.ST.juntos.momentos[i].data, hojeISO());
-      if (d1 >= inicioJanela && d1 <= fimJanela) lazerCount++;
-    }
-    for (var j = 0; j < window.ST.intimidade.encontros.length; j++) {
-      var d2 = diffDias(window.ST.intimidade.encontros[j].data, hojeISO());
-      if (d2 >= inicioJanela && d2 <= fimJanela) {
-        tentativas++;
-        if (window.ST.intimidade.encontros[j].consumado === 'sim') consumados++;
-      }
-    }
-    var rotulo = s === 0 ? 'Esta semana' : 'Há ' + s + ' semana(s)';
-    html += '<tr><td>' + rotulo + '</td><td>' + lazerCount + '</td><td>' + tentativas + '</td><td>' + consumados + '</td></tr>';
-  }
-  html += '</table></div>';
-  return html;
-}
 
 // ===================== INSIGHT: BÍBLIA (sequência de leitura) =====================
 function calcularSequenciaBiblia() {
@@ -3436,28 +2818,6 @@ function diaSemanaAbrev(iso) {
   return dias[d.getDay()];
 }
 
-function renderGraficoBarrasSono() {
-  var periodo = getGraficoPeriodo('sono');
-  var buckets = gerarBucketsGrafico(periodo);
-
-  var valores = buckets.map(function (b) {
-    var minsT = [], minsA = [];
-    for (var j = 0; j < window.ST.tarcisio.sono.length; j++) {
-      var r = window.ST.tarcisio.sono[j];
-      if (r.data >= b.inicio && r.data <= b.fim) { var v = calcSonoReal(r.dormir, r.acordar, r.intervalo); if (v !== null) minsT.push(v / 60); }
-    }
-    for (var k = 0; k < window.ST.aline.sono.length; k++) {
-      var r2 = window.ST.aline.sono[k];
-      if (r2.data >= b.inicio && r2.data <= b.fim) { var v2 = calcSonoReal(r2.dormir, r2.acordar, r2.intervalo); if (v2 !== null) minsA.push(v2 / 60); }
-    }
-    return { rotulo: b.rotulo, t: minsT.length ? media(minsT) : null, a: minsA.length ? media(minsA) : null };
-  });
-
-  var html = renderFiltroPeriodoGrafico('sono', 'renderSono');
-  html += renderBarrasDuasSeries(valores, '📊 Sono comparativo (média de horas)');
-  return html;
-}
-
 // ===================== GRÁFICO DE BARRAS: TREINO (minutos, com filtro de período) =====================
 function renderGraficoBarrasTreino() {
   var periodo = getGraficoPeriodo('treinoComp');
@@ -3530,40 +2890,6 @@ function renderBarrasDuasSeries(valores, titulo) {
   legenda += '</div>';
 
   return '<div class="card"><div class="card-title">' + titulo + '</div>' + legenda + svg + '</div>';
-}
-
-// ===================== GRÁFICO DE BARRAS: LAZER (eventos, com filtro de período) =====================
-function renderGraficoBarrasLazer() {
-  var periodo = getGraficoPeriodo('lazer');
-  var buckets = gerarBucketsGrafico(periodo);
-
-  var contagens = buckets.map(function (b) {
-    var total = 0;
-    for (var i = 0; i < window.ST.juntos.momentos.length; i++) {
-      var d = window.ST.juntos.momentos[i].data;
-      if (d >= b.inicio && d <= b.fim) total++;
-    }
-    return { rotulo: b.rotulo, valor: total };
-  });
-  var max = 1;
-  for (var m = 0; m < contagens.length; m++) if (contagens[m].valor > max) max = contagens[m].valor;
-
-  var W = 340, H = 160, PAD_BOTTOM = 22, PAD_TOP = 10;
-  var slotW = (W - 20) / contagens.length;
-  var barW = slotW * 0.55;
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;">';
-  for (var n = 0; n < contagens.length; n++) {
-    var v = contagens[n];
-    var slotX = 10 + n * slotW + (slotW - barW) / 2;
-    var hBar = (v.valor / max) * (H - PAD_BOTTOM - PAD_TOP);
-    svg += '<rect x="' + slotX + '" y="' + (H - PAD_BOTTOM - hBar) + '" width="' + barW + '" height="' + hBar + '" fill="var(--primary)" rx="3"/>';
-    if (v.valor > 0) svg += '<text x="' + (slotX + barW / 2) + '" y="' + (H - PAD_BOTTOM - hBar - 4) + '" font-size="10" fill="var(--txt)" text-anchor="middle">' + v.valor + '</text>';
-    svg += '<text x="' + (slotX + barW / 2) + '" y="' + (H - 6) + '" font-size="9" fill="var(--muted)" text-anchor="middle">' + v.rotulo + '</text>';
-  }
-  svg += '</svg>';
-  var html = renderFiltroPeriodoGrafico('lazer', 'renderJuntos');
-  html += '<div class="card"><div class="card-title">📊 Eventos de lazer</div>' + svg + '</div>';
-  return html;
 }
 
 // ===================== GRÁFICO DE LINHA: DURAÇÃO DOS CICLOS AO LONGO DO TEMPO =====================
@@ -3725,59 +3051,3 @@ function renderPerformanceCorridaCard() {
   return html;
 }
 
-// ===================== PROMPT INTELIGENTE DE SONO (ao abrir o app após 04:30) =====================
-window._promptSonoVerificadoNestaSessao = false;
-
-function verificarPromptSono() {
-  if (window._promptSonoVerificadoNestaSessao) return;
-  window._promptSonoVerificadoNestaSessao = true;
-  var quem = window._userQuem;
-  if (!quem || !window.ST || !window.ST[quem]) return;
-  var agora = new Date();
-  var minutosAgora = agora.getHours() * 60 + agora.getMinutes();
-  if (minutosAgora < 4 * 60 + 30) return;
-  var ontem = addDias(hojeISO(), -1);
-  var arr = window.ST[quem].sono;
-  var regOntem = null;
-  for (var i = 0; i < arr.length; i++) if (arr[i].data === ontem) { regOntem = arr[i]; break; }
-  if (regOntem && regOntem.acordar) return;
-  mostrarPromptSono(quem, regOntem ? regOntem.id : null);
-}
-window.verificarPromptSono = verificarPromptSono;
-
-function mostrarPromptSono(quem, regId) {
-  window._promptSonoQuem = quem;
-  window._promptSonoRegId = regId;
-  var arr = window.ST[quem].sono;
-  var reg = null;
-  if (regId) for (var i = 0; i < arr.length; i++) if (arr[i].id === regId) { reg = arr[i]; break; }
-  var html = '';
-  html += '<div class="field" style="text-align:left;"><label>Horário que foi dormir (ontem)</label>' + campoModalHtml('promptSonoDormir', 'time', valorPendente('promptSonoDormir', reg ? reg.dormir : ''), 'Horário de dormir', 'atualizarPromptSono') + '</div>';
-  html += '<button class="btn btn-primary" style="margin-top:10px;width:100%;" onclick="confirmarPromptSono()">✅ Acordei agora</button>';
-  html += '<button class="btn btn-ghost" style="margin-top:8px;width:100%;" onclick="fecharModal(\'modal-prompt-sono\')">Agora não</button>';
-  document.getElementById('promptSonoConteudo').innerHTML = html;
-  abrirModal('modal-prompt-sono');
-}
-function atualizarPromptSono() {
-  mostrarPromptSono(window._promptSonoQuem, window._promptSonoRegId);
-}
-window.atualizarPromptSono = atualizarPromptSono;
-
-function confirmarPromptSono() {
-  var quem = window._promptSonoQuem;
-  var dormir = valorPendente('promptSonoDormir', '');
-  var agora = agoraHora();
-  var ontem = addDias(hojeISO(), -1);
-  var arr = window.ST[quem].sono;
-  var reg = null;
-  if (window._promptSonoRegId) { for (var i = 0; i < arr.length; i++) if (arr[i].id === window._promptSonoRegId) { reg = arr[i]; break; } }
-  if (!reg) { reg = { id: uid(), data: ontem, despertares: 0, intervalo: 0, obs: '', registradoPor: window._userName || null }; arr.push(reg); }
-  if (dormir) reg.dormir = dormir;
-  reg.acordar = agora;
-  window.saveState();
-  limparValoresPendentes(['promptSonoDormir']);
-  fecharModal('modal-prompt-sono');
-  mostrarToast('Bom dia! Sono registrado ☀️');
-  renderAll();
-}
-window.confirmarPromptSono = confirmarPromptSono;
