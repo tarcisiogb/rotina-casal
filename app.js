@@ -487,6 +487,7 @@ function tab(nome, el) {
   for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove('on');
   el.classList.add('on');
   window._abaAtual = nome;
+  if (nome === 'inicio') renderInicio();
   var fab = document.getElementById('fabRegistrar');
   if (fab) fab.style.display = MODULOS_COM_REGISTRO.indexOf(nome) > -1 ? 'block' : 'none';
 }
@@ -531,13 +532,112 @@ function abrirModalRegistroAtual() {
 window.abrirModalRegistroAtual = abrirModalRegistroAtual;
 
 // ===================== RENDER DISPATCHER =====================
+
+// ===================== INÍCIO (resumo + alertas) =====================
+var ALERTAS_CFG = {
+  treinoAviso: 3, treinoAlerta: 7,
+  intimAviso: 7, intimAlerta: 14,
+  bibliaAviso: 3, bibliaAlerta: 7,
+  pesoAviso: 14, pesoAlerta: 30
+};
+
+function ultimaDataDe(arr, campo) {
+  var u = null;
+  for (var i = 0; i < arr.length; i++) { var d = arr[i][campo || 'data']; if (d && (!u || d > u)) u = d; }
+  return u;
+}
+function diasDesdeISO(iso) { return iso ? diffDias(iso, hojeISO()) : null; }
+function textoDiasSem(n) { return n === 0 ? 'hoje' : (n === 1 ? 'há 1 dia' : 'há ' + n + ' dias'); }
+
+function montarAlertas() {
+  var A = [];
+  var C = ALERTAS_CFG;
+  var pessoas = [{ k: 'tarcisio', n: 'Tarcísio', e: '👨' }, { k: 'aline', n: 'Aline', e: '👩' }];
+  for (var i = 0; i < pessoas.length; i++) {
+    var p = pessoas[i];
+    var dT = diasDesdeISO(ultimaDataDe(window.ST[p.k].treinos));
+    if (dT === null) A.push({ nivel: 'info', ico: '🏃', txt: p.n + ' ainda não registrou nenhum treino', ir: 'treino' });
+    else if (dT >= C.treinoAviso) A.push({ nivel: dT >= C.treinoAlerta ? 'alerta' : 'aviso', ico: '🏃', txt: p.n + ': ' + dT + ' dias sem treinar', ir: 'treino', peso: dT });
+    var arrP = window.ST.corpo[p.k] || [];
+    var dP = diasDesdeISO(ultimaDataDe(arrP));
+    if (dP !== null && dP >= C.pesoAviso) A.push({ nivel: dP >= C.pesoAlerta ? 'alerta' : 'aviso', ico: '📏', txt: p.n + ': ' + dP + ' dias sem se pesar', ir: 'corpo', peso: dP });
+  }
+  var dI = diasDesdeISO(ultimaDataDe(window.ST.intimidade.encontros));
+  if (dI !== null && dI >= C.intimAviso) A.push({ nivel: dI >= C.intimAlerta ? 'alerta' : 'aviso', ico: '❤️', txt: dI + ' dias sem intimidade', ir: 'intimidade', peso: dI });
+  var lei = window.ST.biblia.leituras;
+  var dB = diasDesdeISO(ultimaDataDe(lei));
+  if (dB !== null && dB >= C.bibliaAviso) A.push({ nivel: dB >= C.bibliaAlerta ? 'alerta' : 'aviso', ico: '📖', txt: dB + ' dias sem leitura da Bíblia', ir: 'biblia', peso: dB });
+  var ord = { alerta: 0, aviso: 1, info: 2 };
+  A.sort(function (a, b) { return (ord[a.nivel] - ord[b.nivel]) || ((b.peso || 0) - (a.peso || 0)); });
+  return A;
+}
+
+function renderInicio() {
+  var el = document.getElementById('sec-inicio');
+  if (!el) return;
+  var hoje = hojeISO();
+  var html = '';
+  var alertas = montarAlertas();
+  html += '<div class="card"><div class="card-title">🔔 Alertas</div>';
+  if (alertas.length === 0) html += '<div class="li-sub">Tudo em dia por aqui ✅</div>';
+  for (var i = 0; i < alertas.length; i++) {
+    var a = alertas[i];
+    html += '<div class="alerta alerta-' + a.nivel + '" onclick="tab(\'' + a.ir + '\', document.querySelector(\'[data-tab=' + a.ir + ']\'))"><span class="alerta-ico">' + a.ico + '</span><span>' + a.txt + '</span></div>';
+  }
+  html += '</div>';
+
+  // Semana (últimos 7 dias)
+  function noPeriodo(arr) { var n = 0; for (var q = 0; q < arr.length; q++) { var d = diffDias(arr[q].data, hoje); if (d >= 0 && d < 7) n++; } return n; }
+  var treT = noPeriodo(window.ST.tarcisio.treinos), treA = noPeriodo(window.ST.aline.treinos);
+  var intim = noPeriodo(window.ST.intimidade.encontros);
+  var bib = noPeriodo(window.ST.biblia.leituras);
+  var doses = 0;
+  var fontesAlc = [window.ST.tarcisio.alcool, window.ST.aline.alcool, window.ST.juntos && window.ST.juntos.alcool];
+  for (var f = 0; f < fontesAlc.length; f++) {
+    var arrAl = fontesAlc[f] || [];
+    for (var g = 0; g < arrAl.length; g++) { var dd = diffDias(arrAl[g].data, hoje); if (dd >= 0 && dd < 7) doses += dosesAlcool(arrAl[g]); }
+  }
+  html += '<div class="card"><div class="card-title">Últimos 7 dias</div><div class="stat-grid">';
+  html += '<div class="stat-box"><div class="num">' + treT + '</div><div class="lbl">🏃 Treinos Tarcísio</div></div>';
+  html += '<div class="stat-box"><div class="num">' + treA + '</div><div class="lbl">🏃 Treinos Aline</div></div>';
+  html += '<div class="stat-box"><div class="num">' + intim + '</div><div class="lbl">❤️ Intimidade</div></div>';
+  html += '<div class="stat-box"><div class="num">' + bib + '</div><div class="lbl">📖 Leituras</div></div>';
+  html += '<div class="stat-box"><div class="num">' + fmt1(doses) + '</div><div class="lbl">🍺 Doses (aprox.)</div></div>';
+  html += '</div></div>';
+
+  // Peso atual
+  var pesos = '';
+  var pp = [{ k: 'tarcisio', n: 'Tarcísio' }, { k: 'aline', n: 'Aline' }];
+  for (var j = 0; j < pp.length; j++) {
+    var arrC = (window.ST.corpo[pp[j].k] || []).slice().sort(function (x, y) { return x.data < y.data ? 1 : -1; });
+    for (var m = 0; m < arrC.length; m++) if (arrC[m].peso) { pesos += '<div class="li-sub">' + pp[j].n + ': <b>' + fmt1(arrC[m].peso) + ' kg</b> (' + fmtDate(arrC[m].data) + ')</div>'; break; }
+  }
+  if (pesos) html += '<div class="card"><div class="card-title">📏 Último peso</div>' + pesos + '</div>';
+
+  // Ciclo e viagem
+  var fase = calcFaseCiclo(hoje, window.ST.aline.ciclos);
+  var extra = '';
+  if (fase) extra += '<div class="li-sub">🌸 Ciclo da Aline hoje: <b>' + fase.fase + '</b> (dia ' + fase.dia + ' de ' + fase.duracao + ')</div>';
+  var viagens = window.ST.viagens.lista;
+  for (var v = 0; v < viagens.length; v++) {
+    var vg = viagens[v];
+    if (vg.dataInicio && vg.dataInicio <= hoje && (!vg.dataFim || vg.dataFim >= hoje)) extra += '<div class="li-sub">🧳 Em viagem: <b>' + esc(vg.nome) + '</b></div>';
+    else if (vg.dataInicio && vg.dataInicio > hoje && diffDias(hoje, vg.dataInicio) <= 30) extra += '<div class="li-sub">🧳 Próxima viagem: <b>' + esc(vg.nome) + '</b> (em ' + diffDias(hoje, vg.dataInicio) + ' dias)</div>';
+  }
+  if (extra) html += '<div class="card"><div class="card-title">Hoje</div>' + extra + '</div>';
+
+  el.innerHTML = html;
+}
+window.renderInicio = renderInicio;
+
 function renderAll() {
   if (!window._abaAtual) {
-    window._abaAtual = 'treino';
+    window._abaAtual = 'inicio';
     var fabInit = document.getElementById('fabRegistrar');
-    if (fabInit) fabInit.style.display = 'block';
+    if (fabInit) fabInit.style.display = 'none';
   }
   renderTopbar();
+  renderInicio();
   renderTreino();
   renderCorpo();
   renderViagens();

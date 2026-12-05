@@ -140,6 +140,12 @@ table.tbl th { color:var(--muted); font-weight:700; font-size:11px; text-transfo
 .mais-detalhes > summary::before { content:'＋ '; color:var(--primary); }
 .mais-detalhes[open] > summary::before { content:'－ '; }
 .mais-detalhes[open] { padding-bottom:4px; }
+.alerta { display:flex; align-items:center; gap:10px; padding:11px 13px; border-radius:13px; margin-bottom:8px; font-size:13.5px; font-weight:600; cursor:pointer; border:1px solid transparent; }
+.alerta-ico { font-size:18px; }
+.alerta-alerta { background:var(--red-l); color:var(--red); border-color:rgba(200,64,46,.25); }
+.alerta-aviso { background:var(--amber-l); color:#A25A1A; border-color:rgba(224,122,46,.3); }
+.alerta-info { background:var(--bg); color:var(--muted); border-color:var(--border); }
+.rodape-versao { text-align:center; font-size:11px; color:var(--muted); opacity:.7; padding:18px 0 90px; letter-spacing:.3px; }
 .hidden { display:none !important; }
 .discreet-note { font-size:11px; color:var(--muted); font-style:italic; margin-top:2px; }
 </style>
@@ -169,21 +175,23 @@ table.tbl th { color:var(--muted); font-weight:700; font-size:11px; text-transfo
   </div>
 
   <div class="tabs" id="tabsRow">
-    <div class="tab on" onclick="tab('treino',this)">🏃 Treino</div>
-    <div class="tab" onclick="tab('corpo',this)">📏 Corpo</div>
-    <div class="tab" onclick="tab('viagens',this)">🧳 Viagens</div>
-    <div class="tab" onclick="tab('intimidade',this)">❤️ Intimidade</div>
-    <div class="tab" onclick="tab('biblia',this)">📖 Bíblia</div>
-    <div class="tab" onclick="tab('saude',this)">🏥 Saúde</div>
-    <div class="tab" onclick="tab('ciclo',this)">🌸 Ciclo</div>
-    <div class="tab" onclick="tab('alcool',this)">🍺 Álcool</div>
-    <div class="tab" onclick="tab('comparativo',this)">📊 Comparativo</div>
-    <div class="tab" onclick="tab('insights',this)">🔍 Insights</div>
-    <div class="tab" onclick="tab('resumo',this)">✨ Resumo IA</div>
+    <div class="tab on" data-tab="inicio" onclick="tab('inicio',this)">🏠 Início</div>
+    <div class="tab" data-tab="treino" onclick="tab('treino',this)">🏃 Treino</div>
+    <div class="tab" data-tab="corpo" onclick="tab(\'corpo\',this)">📏 Corpo</div>
+    <div class="tab" data-tab="viagens" onclick="tab(\'viagens\',this)">🧳 Viagens</div>
+    <div class="tab" data-tab="intimidade" onclick="tab(\'intimidade\',this)">❤️ Intimidade</div>
+    <div class="tab" data-tab="biblia" onclick="tab(\'biblia\',this)">📖 Bíblia</div>
+    <div class="tab" data-tab="saude" onclick="tab(\'saude\',this)">🏥 Saúde</div>
+    <div class="tab" data-tab="ciclo" onclick="tab(\'ciclo\',this)">🌸 Ciclo</div>
+    <div class="tab" data-tab="alcool" onclick="tab(\'alcool\',this)">🍺 Álcool</div>
+    <div class="tab" data-tab="comparativo" onclick="tab(\'comparativo\',this)">📊 Comparativo</div>
+    <div class="tab" data-tab="insights" onclick="tab(\'insights\',this)">🔍 Insights</div>
+    <div class="tab" data-tab="resumo" onclick="tab(\'resumo\',this)">✨ Resumo IA</div>
   </div>
  </div>
 
-  <div id="sec-treino" class="sec on"></div>
+  <div id="sec-inicio" class="sec on"></div>
+  <div id="sec-treino" class="sec"></div>
   <div id="sec-corpo" class="sec"></div>
   <div id="sec-viagens" class="sec"></div>
   <div id="sec-intimidade" class="sec"></div>
@@ -194,6 +202,7 @@ table.tbl th { color:var(--muted); font-weight:700; font-size:11px; text-transfo
   <div id="sec-comparativo" class="sec"></div>
   <div id="sec-insights" class="sec"></div>
   <div id="sec-resumo" class="sec"></div>
+  <div class="rodape-versao" id="rodapeVersao">build 2026-12-05d</div>
 </div>
 
 <div class="modal-bg" id="modal-remedio">
@@ -369,6 +378,6 @@ onAuthStateChanged(auth, async function (user) {
 });
 </script>
 
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>
