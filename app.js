@@ -737,6 +737,23 @@ function montarAlertas() {
   return A;
 }
 
+
+function renderPushCard() {
+  return '<div class="card" id="pushCard"><div class="card-title">🔔 Avisos neste aparelho</div><div id="pushCardCorpo" class="li-sub">Verificando…</div></div>';
+}
+function atualizarPushCard() {
+  var el = document.getElementById('pushCardCorpo');
+  if (!el || !window.pushStatus) return;
+  window.pushStatus().then(function (st) {
+    var e = document.getElementById('pushCardCorpo');
+    if (!e) return;
+    if (st === 'ativo') e.innerHTML = '✅ Ativado. Você recebe push (e e-mail) quando um remédio seu não for registrado.';
+    else if (st === 'negado') e.innerHTML = 'Notificações bloqueadas neste aparelho. Libere nas configurações do navegador/iPhone e recarregue.';
+    else if (st === 'nao-suportado') e.innerHTML = 'Push indisponível aqui. No iPhone, abra no Safari → Compartilhar → <b>Adicionar à Tela de Início</b> e abra o app por lá. Você continua recebendo o aviso por e-mail.';
+    else e.innerHTML = 'Receba um aviso no celular quando um remédio seu não for registrado.<br><button class="btn btn-primary" style="margin-top:10px;" onclick="ativarAvisosPush()">Ativar avisos neste aparelho</button>';
+  });
+}
+
 function renderInicio() {
   var el = document.getElementById('sec-inicio');
   if (!el) return;
@@ -793,7 +810,9 @@ function renderInicio() {
   }
   if (extra) html += '<div class="card"><div class="card-title">Hoje</div>' + extra + '</div>';
 
+  html += renderPushCard();
   el.innerHTML = html;
+  atualizarPushCard();
 }
 window.renderInicio = renderInicio;
 

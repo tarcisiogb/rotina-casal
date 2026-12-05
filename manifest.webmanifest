@@ -1,0 +1,12 @@
+{
+  "name": "Rotina do Casal",
+  "short_name": "Rotina",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F6F0E4",
+  "theme_color": "#8C2233",
+  "icons": [
+    { "src": "apple-touch-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#8C2233">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Rotina do Casal</title>
@@ -211,7 +215,7 @@ table.tbl th { color:var(--muted); font-weight:700; font-size:11px; text-transfo
   <div id="sec-comparativo" class="sec"></div>
   <div id="sec-insights" class="sec"></div>
   <div id="sec-resumo" class="sec"></div>
-  <div class="rodape-versao" id="rodapeVersao">build 2026-12-05e</div>
+  <div class="rodape-versao" id="rodapeVersao">build 2026-12-05f</div>
 </div>
 
 <div class="modal-bg" id="modal-remedio">
@@ -264,6 +268,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import { getMessaging, getToken, isSupported as msgSuportado } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyB-k_uudfmykfo1ETFBaG9tTnQDde3QVD4",
@@ -322,6 +327,7 @@ function defaultState() {
     corpo: { tarcisio: [], aline: [], metas: { tarcisio: null, aline: null } },
     periodos: { lista: [] },
     tratamentos: { lista: [], tomadas: [] },
+    dispositivos: {},
     resumos: [],
     insights: []
   };
@@ -340,6 +346,7 @@ function mergeDefaults(data) {
   d.tratamentos = d.tratamentos || {};
   d.tratamentos.lista = d.tratamentos.lista || [];
   d.tratamentos.tomadas = d.tratamentos.tomadas || [];
+  d.dispositivos = d.dispositivos || {};
   d.tarcisio.treinos = d.tarcisio.treinos || [];
   d.tarcisio.doencas = d.tarcisio.doencas || [];
   d.tarcisio.alcool = d.tarcisio.alcool || [];
@@ -358,6 +365,41 @@ function mergeDefaults(data) {
   d.insights = d.insights || [];
   return d;
 }
+
+
+// ===== Avisos push neste aparelho (FCM) =====
+const VAPID_KEY = ""; // opcional: chave Web Push do Firebase; vazio usa a padrão do projeto
+window.pushStatus = async function () {
+  try {
+    if (!(await msgSuportado()) || !('Notification' in window) || !('serviceWorker' in navigator)) return 'nao-suportado';
+    if (Notification.permission === 'denied') return 'negado';
+    if (Notification.permission === 'granted' && localStorage.getItem('rc_push_ok') === window._userEmail) return 'ativo';
+    return 'pendente';
+  } catch (e) { return 'nao-suportado'; }
+};
+window.ativarAvisosPush = async function () {
+  try {
+    if (!(await msgSuportado())) { alert('Este aparelho/navegador não suporta avisos push. No iPhone, adicione o app à Tela de Início e abra por lá.'); return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { alert('Permissão de notificação não concedida.'); if (window.renderInicio) window.renderInicio(); return; }
+    const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+    await navigator.serviceWorker.ready;
+    const messaging = getMessaging(fbApp);
+    const opts = { serviceWorkerRegistration: reg };
+    if (VAPID_KEY) opts.vapidKey = VAPID_KEY;
+    const token = await getToken(messaging, opts);
+    if (!token) { alert('Não foi possível obter o token de notificação.'); return; }
+    const chave = 't' + token.replace(/[^A-Za-z0-9_-]/g, '').slice(-24);
+    const mapa = {}; mapa[chave] = { quem: window._userQuem, email: window._userEmail, token: token, atualizadoEm: Date.now() };
+    await setDoc(STATE_REF, { dispositivos: mapa }, { merge: true });
+    localStorage.setItem('rc_push_ok', window._userEmail);
+    if (window.mostrarToast) window.mostrarToast('Avisos ativados neste aparelho ✅');
+    if (window.renderInicio) window.renderInicio();
+  } catch (e) {
+    console.error('Erro ao ativar push', e);
+    alert('Erro ao ativar avisos: ' + (e && e.message ? e.message : e));
+  }
+};
 
 const EMAILS_AUTORIZADOS = ['tarcisiogb@gmail.com', 'aosantanna@gmail.com'];
 
@@ -391,6 +433,6 @@ onAuthStateChanged(auth, async function (user) {
 });
 </script>
 
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
