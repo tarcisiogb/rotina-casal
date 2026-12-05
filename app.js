@@ -547,6 +547,14 @@ function tomadaDe(tratId, data, horario) {
   for (var i = 0; i < t.length; i++) if (t[i].tratId === tratId && t[i].data === data && t[i].horario === horario) return t[i];
   return null;
 }
+function diaBR(iso) { if (!iso) return ''; var p = iso.split('-'); return p[2] + '/' + p[1]; }
+function tratVigente(t, data) { return (!t.inicio || t.inicio <= data) && (!t.fim || t.fim >= data); }
+function horariosTratLista(extra) {
+  var r = HORARIOS_TRAT.slice();
+  for (var i = 0; i < (extra || []).length; i++) if (r.indexOf(extra[i]) < 0) r.push(extra[i]);
+  r.sort();
+  return r;
+}
 function minutosAgora() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
 function horaParaMinTrat(h) { var p = h.split(':'); return Number(p[0]) * 60 + Number(p[1]); }
 
@@ -558,9 +566,19 @@ function renderTratamentosCard() {
     var t = lista[i];
     var ativo = t.ativo !== false;
     html += '<div class="list-item"><div><div class="li-main">' + (ativo ? '' : '⏸ ') + esc(t.nome) + ' · ' + nomeQuem(t.quem) + '</div>';
-    html += '<div class="li-sub">' + (t.dose ? esc(t.dose) + ' · ' : '') + (t.horarios && t.horarios.length ? t.horarios.join(', ') : 'sem horário') + ' · ' + (t.controlar ? '✅ controla "tomei"' : 'sem controle') + (ativo ? '' : ' · pausado') + '</div></div>';
+    html += '<div class="li-sub">' + (t.dose ? esc(t.dose) + ' · ' : '') + (t.horarios && t.horarios.length ? t.horarios.join(', ') : 'sem horário') + ' · ' + (t.controlar ? '✅ controla "tomei"' : 'sem controle') + (ativo ? '' : ' · pausado') + '</div>';
+    var per = '';
+    if (t.inicio || t.fim) {
+      var hj = hojeISO();
+      per = '📅 ' + (t.inicio ? 'de ' + diaBR(t.inicio) + ' ' : '') + (t.fim ? 'até ' + diaBR(t.fim) : '');
+      if (t.fim && t.fim < hj) per += ' · encerrado';
+      else if (t.inicio && t.inicio > hj) per += ' · ainda não começou';
+    }
+    if (per) html += '<div class="li-sub">' + per + '</div>';
+    html += '</div>';
     html += '<div class="li-actions"><button onclick="alternarTratamento(' + t.id + ')">' + (ativo ? '⏸' : '▶️') + '</button><button onclick="editarTratamento(' + t.id + ')">✏️</button><button onclick="excluirTratamento(' + t.id + ')">🗑</button></div></div>';
   }
+  if (!temReceitaAline()) html += '<button class="btn btn-ghost" style="margin-top:10px;" onclick="importarReceitaAline()">📄 Importar receita da Aline (início 07/12)</button>';
   html += '<button class="btn btn-ghost" style="margin-top:10px;" onclick="novoTratamento()">+ Novo tratamento contínuo</button></div>';
   return html;
 }
@@ -575,8 +593,10 @@ function renderModalTratamento() {
   html += '<div class="field"><label>Remédio</label><input class="input" id="tratNome" value="' + esc(valorCampo('tratNome', eb('trat', 'nome'))) + '"></div>';
   html += '<div class="field"><label>Dose (opcional)</label><input class="input" id="tratDose" placeholder="Ex: 1 comprimido" value="' + esc(valorCampo('tratDose', eb('trat', 'dose'))) + '"></div>';
   html += '<div class="field"><label>Horários</label><div class="pill-row">';
-  for (var i = 0; i < HORARIOS_TRAT.length; i++) html += '<button type="button" class="tipo-pill' + pillMultiOn('tratHorarios', HORARIOS_TRAT[i]) + '" onclick="selectMulti(\'tratHorarios\',\'' + HORARIOS_TRAT[i] + '\',this)">' + HORARIOS_TRAT[i] + '</button>';
-  html += '</div></div>';
+  var hlist = horariosTratLista(window._sel.tratHorarios);
+  for (var i = 0; i < hlist.length; i++) html += '<button type="button" class="tipo-pill' + pillMultiOn('tratHorarios', hlist[i]) + '" onclick="selectMulti(\'tratHorarios\',\'' + hlist[i] + '\',this)">' + hlist[i] + '</button>';
+  html += '</div><div style="display:flex;gap:8px;margin-top:8px;"><input class="input" type="time" id="tratHoraExtra" style="flex:1;"><button type="button" class="btn btn-ghost" style="width:auto;" onclick="addHorarioTrat()">+ Outro horário</button></div></div>';
+  html += '<div class="field"><label>Período (opcional)</label><div style="display:flex;gap:8px;"><div style="flex:1;"><small>Começa em</small><input class="input" type="date" id="tratInicio" value="' + esc(valorCampo('tratInicio', eb('trat', 'inicio'))) + '"></div><div style="flex:1;"><small>Termina em</small><input class="input" type="date" id="tratFim" value="' + esc(valorCampo('tratFim', eb('trat', 'fim'))) + '"></div></div></div>';
   if (window._sel.tratControlar === undefined) window._sel.tratControlar = 'sim';
   html += '<div class="field"><label>Registrar "tomei" e avisar se esquecer?</label><div class="pill-row">';
   html += '<button type="button" class="tipo-pill' + pillOn('tratControlar', 'sim') + '" onclick="selectSingle(\'tratControlar\',\'sim\',this)">Sim, controlar</button>';
@@ -585,6 +605,42 @@ function renderModalTratamento() {
   html += '<button class="btn btn-primary" onclick="salvarTratamento()">' + (ed ? 'Salvar edição' : 'Salvar tratamento') + '</button></div></div>';
   return html;
 }
+
+function temReceitaAline() {
+  var l = window.ST.tratamentos.lista;
+  for (var i = 0; i < l.length; i++) if (l[i].origem === 'receita-aline-2026-12') return true;
+  return false;
+}
+function importarReceitaAline() {
+  if (temReceitaAline()) return;
+  var quatro = ['07:00', '12:00', '18:00', '23:00'];
+  var itens = [
+    { nome: 'Inzelm (vonoprazana) — fase 1', dose: '20 mg · 1 comprimido', h: ['07:00', '19:00'], i: '2026-12-07', f: '2026-12-16' },
+    { nome: 'Inzelm (vonoprazana) — fase 2', dose: '20 mg · 1 comprimido', h: ['07:00'], i: '2026-12-17', f: '2027-01-05' },
+    { nome: 'Metronidazol', dose: '400 mg · 1 comprimido', h: quatro, i: '2026-12-07', f: '2026-12-16' },
+    { nome: 'Tetraciclina', dose: '500 mg · 1 cápsula', h: quatro, i: '2026-12-07', f: '2026-12-16' },
+    { nome: 'Subcitrato de bismuto', dose: '240 mg · 1 cápsula', h: ['07:00', '19:00'], i: '2026-12-07', f: '2026-12-16' },
+    { nome: 'Probiatop', dose: '1 comprimido', h: ['15:00'], i: '2026-12-07', f: '2027-01-05' }
+  ];
+  for (var k = 0; k < itens.length; k++) {
+    var x = itens[k];
+    window.ST.tratamentos.lista.push({ id: uid() + k, quem: 'aline', nome: x.nome, dose: x.dose, horarios: x.h, controlar: true, inicio: x.i, fim: x.f, ativo: true, criadoEm: hojeISO(), origem: 'receita-aline-2026-12' });
+  }
+  window.saveState(); renderSaude(); renderInicio();
+  mostrarToast('Receita da Aline importada ✅');
+}
+window.importarReceitaAline = importarReceitaAline;
+
+function addHorarioTrat() {
+  var v = (document.getElementById('tratHoraExtra').value || '').trim();
+  if (!v) { alert('Escolha o horário'); return; }
+  if (!window._sel.tratHorarios) window._sel.tratHorarios = [];
+  if (window._sel.tratHorarios.indexOf(v) < 0) window._sel.tratHorarios.push(v);
+  capturarTodosCamposVisiveis();
+  renderSaude();
+  abrirModal('modal-trat');
+}
+window.addHorarioTrat = addHorarioTrat;
 
 function novoTratamento() {
   window._editId.trat = null; window._editBuffer.trat = null;
@@ -601,7 +657,7 @@ function editarTratamento(id) {
   window._camposTemp = {};
   window._sel = { tratQuem: t.quem, tratHorarios: (t.horarios || []).slice(), tratControlar: t.controlar ? 'sim' : 'nao' };
   window._editId.trat = { id: id };
-  window._editBuffer.trat = { nome: t.nome, dose: t.dose };
+  window._editBuffer.trat = { nome: t.nome, dose: t.dose, inicio: t.inicio || '', fim: t.fim || '' };
   renderSaude();
   abrirModal('modal-trat');
 }
@@ -615,11 +671,14 @@ function salvarTratamento() {
   if (!quem) { alert('Selecione quem toma'); return; }
   if (!nome) { alert('Preencha o nome do remédio'); return; }
   if (controlar && horarios.length === 0) { alert('Escolha ao menos um horário para controlar o "tomei"'); return; }
+  var inicio = document.getElementById('tratInicio').value || '';
+  var fim = document.getElementById('tratFim').value || '';
+  if (inicio && fim && fim < inicio) { alert('A data final é anterior à inicial'); return; }
   var ed = window._editId.trat;
   var l = window.ST.tratamentos.lista;
   var antigo = null;
   if (ed) for (var i = 0; i < l.length; i++) if (l[i].id === ed.id) antigo = l[i];
-  var reg = { id: ed ? ed.id : uid(), quem: quem, nome: nome, dose: document.getElementById('tratDose').value || '', horarios: horarios, controlar: controlar, ativo: antigo ? antigo.ativo !== false : true, criadoEm: antigo ? antigo.criadoEm : hojeISO() };
+  var reg = { id: ed ? ed.id : uid(), quem: quem, nome: nome, dose: document.getElementById('tratDose').value || '', horarios: horarios, controlar: controlar, inicio: inicio, fim: fim, ativo: antigo ? antigo.ativo !== false : true, criadoEm: antigo ? antigo.criadoEm : hojeISO() };
   if (antigo) l.splice(l.indexOf(antigo), 1);
   l.push(reg);
   window._editId.trat = null; window._editBuffer.trat = null; window._sel = {}; window._camposTemp = {};
@@ -667,7 +726,7 @@ function dosesDeHoje() {
   var r = [], ativos = tratamentosAtivos();
   for (var i = 0; i < ativos.length; i++) {
     var t = ativos[i];
-    if (!t.controlar || (t.criadoEm && t.criadoEm > hoje)) continue;
+    if (!t.controlar || (t.criadoEm && t.criadoEm > hoje) || !tratVigente(t, hoje)) continue;
     for (var h = 0; h < (t.horarios || []).length; h++) {
       var hr = t.horarios[h];
       var tomada = tomadaDe(t.id, hoje, hr);
