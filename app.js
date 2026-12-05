@@ -533,12 +533,173 @@ window.abrirModalRegistroAtual = abrirModalRegistroAtual;
 
 // ===================== RENDER DISPATCHER =====================
 
+// ===================== TRATAMENTOS CONTÍNUOS =====================
+var HORARIOS_TRAT = ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00', '00:00'];
+
+function nomeQuem(k) { return k === 'aline' ? 'Aline' : 'Tarcísio'; }
+function tratamentosAtivos() {
+  var r = [], l = window.ST.tratamentos.lista;
+  for (var i = 0; i < l.length; i++) if (l[i].ativo !== false) r.push(l[i]);
+  return r;
+}
+function tomadaDe(tratId, data, horario) {
+  var t = window.ST.tratamentos.tomadas;
+  for (var i = 0; i < t.length; i++) if (t[i].tratId === tratId && t[i].data === data && t[i].horario === horario) return t[i];
+  return null;
+}
+function minutosAgora() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+function horaParaMinTrat(h) { var p = h.split(':'); return Number(p[0]) * 60 + Number(p[1]); }
+
+function renderTratamentosCard() {
+  var lista = window.ST.tratamentos.lista;
+  var html = '<div class="card"><div class="card-title">💊 Tratamentos contínuos</div>';
+  if (lista.length === 0) html += '<div class="li-sub">Nenhum cadastrado. Cadastre os remédios de uso contínuo para ver as doses do dia no Início.</div>';
+  for (var i = 0; i < lista.length; i++) {
+    var t = lista[i];
+    var ativo = t.ativo !== false;
+    html += '<div class="list-item"><div><div class="li-main">' + (ativo ? '' : '⏸ ') + esc(t.nome) + ' · ' + nomeQuem(t.quem) + '</div>';
+    html += '<div class="li-sub">' + (t.dose ? esc(t.dose) + ' · ' : '') + (t.horarios && t.horarios.length ? t.horarios.join(', ') : 'sem horário') + ' · ' + (t.controlar ? '✅ controla "tomei"' : 'sem controle') + (ativo ? '' : ' · pausado') + '</div></div>';
+    html += '<div class="li-actions"><button onclick="alternarTratamento(' + t.id + ')">' + (ativo ? '⏸' : '▶️') + '</button><button onclick="editarTratamento(' + t.id + ')">✏️</button><button onclick="excluirTratamento(' + t.id + ')">🗑</button></div></div>';
+  }
+  html += '<button class="btn btn-ghost" style="margin-top:10px;" onclick="novoTratamento()">+ Novo tratamento contínuo</button></div>';
+  return html;
+}
+
+function renderModalTratamento() {
+  var ed = window._editId.trat;
+  var html = '<div class="modal-bg" id="modal-trat"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-trat\')">✕</button><div class="card-title">💊 ' + (ed ? 'Editar tratamento' : 'Novo tratamento contínuo') + '</div>';
+  html += '<div class="field"><div class="quem-pick">';
+  html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('tratQuem', 'tarcisio') + '" onclick="selectSingle(\'tratQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
+  html += '<button type="button" class="quem-btn q-aline' + pillOn('tratQuem', 'aline') + '" onclick="selectSingle(\'tratQuem\',\'aline\',this)">👩 Aline</button>';
+  html += '</div></div>';
+  html += '<div class="field"><label>Remédio</label><input class="input" id="tratNome" value="' + esc(valorCampo('tratNome', eb('trat', 'nome'))) + '"></div>';
+  html += '<div class="field"><label>Dose (opcional)</label><input class="input" id="tratDose" placeholder="Ex: 1 comprimido" value="' + esc(valorCampo('tratDose', eb('trat', 'dose'))) + '"></div>';
+  html += '<div class="field"><label>Horários</label><div class="pill-row">';
+  for (var i = 0; i < HORARIOS_TRAT.length; i++) html += '<button type="button" class="tipo-pill' + pillMultiOn('tratHorarios', HORARIOS_TRAT[i]) + '" onclick="selectMulti(\'tratHorarios\',\'' + HORARIOS_TRAT[i] + '\',this)">' + HORARIOS_TRAT[i] + '</button>';
+  html += '</div></div>';
+  if (window._sel.tratControlar === undefined) window._sel.tratControlar = 'sim';
+  html += '<div class="field"><label>Registrar "tomei" e avisar se esquecer?</label><div class="pill-row">';
+  html += '<button type="button" class="tipo-pill' + pillOn('tratControlar', 'sim') + '" onclick="selectSingle(\'tratControlar\',\'sim\',this)">Sim, controlar</button>';
+  html += '<button type="button" class="tipo-pill' + pillOn('tratControlar', 'nao') + '" onclick="selectSingle(\'tratControlar\',\'nao\',this)">Não, só listar</button>';
+  html += '</div></div>';
+  html += '<button class="btn btn-primary" onclick="salvarTratamento()">' + (ed ? 'Salvar edição' : 'Salvar tratamento') + '</button></div></div>';
+  return html;
+}
+
+function novoTratamento() {
+  window._editId.trat = null; window._editBuffer.trat = null;
+  window._sel = {}; window._camposTemp = {};
+  renderSaude();
+  abrirModal('modal-trat');
+}
+window.novoTratamento = novoTratamento;
+
+function editarTratamento(id) {
+  var l = window.ST.tratamentos.lista, t = null;
+  for (var i = 0; i < l.length; i++) if (l[i].id === id) t = l[i];
+  if (!t) return;
+  window._camposTemp = {};
+  window._sel = { tratQuem: t.quem, tratHorarios: (t.horarios || []).slice(), tratControlar: t.controlar ? 'sim' : 'nao' };
+  window._editId.trat = { id: id };
+  window._editBuffer.trat = { nome: t.nome, dose: t.dose };
+  renderSaude();
+  abrirModal('modal-trat');
+}
+window.editarTratamento = editarTratamento;
+
+function salvarTratamento() {
+  var quem = window._sel.tratQuem;
+  var nome = (document.getElementById('tratNome').value || '').trim();
+  var horarios = (window._sel.tratHorarios || []).slice().sort();
+  var controlar = window._sel.tratControlar !== 'nao';
+  if (!quem) { alert('Selecione quem toma'); return; }
+  if (!nome) { alert('Preencha o nome do remédio'); return; }
+  if (controlar && horarios.length === 0) { alert('Escolha ao menos um horário para controlar o "tomei"'); return; }
+  var ed = window._editId.trat;
+  var l = window.ST.tratamentos.lista;
+  var antigo = null;
+  if (ed) for (var i = 0; i < l.length; i++) if (l[i].id === ed.id) antigo = l[i];
+  var reg = { id: ed ? ed.id : uid(), quem: quem, nome: nome, dose: document.getElementById('tratDose').value || '', horarios: horarios, controlar: controlar, ativo: antigo ? antigo.ativo !== false : true, criadoEm: antigo ? antigo.criadoEm : hojeISO() };
+  if (antigo) l.splice(l.indexOf(antigo), 1);
+  l.push(reg);
+  window._editId.trat = null; window._editBuffer.trat = null; window._sel = {}; window._camposTemp = {};
+  window.saveState();
+  renderSaude(); renderInicio();
+  fecharModal('modal-trat');
+  mostrarToast('Tratamento salvo ✅');
+}
+window.salvarTratamento = salvarTratamento;
+
+function alternarTratamento(id) {
+  var l = window.ST.tratamentos.lista;
+  for (var i = 0; i < l.length; i++) if (l[i].id === id) l[i].ativo = (l[i].ativo === false);
+  window.saveState(); renderSaude(); renderInicio();
+}
+window.alternarTratamento = alternarTratamento;
+
+function excluirTratamento(id) {
+  if (!confirm('Excluir este tratamento e o histórico de "tomei" dele?')) return;
+  var l = window.ST.tratamentos.lista;
+  for (var i = 0; i < l.length; i++) if (l[i].id === id) { l.splice(i, 1); break; }
+  window.ST.tratamentos.tomadas = window.ST.tratamentos.tomadas.filter(function (x) { return x.tratId !== id; });
+  window.saveState(); renderSaude(); renderInicio();
+}
+window.excluirTratamento = excluirTratamento;
+
+function marcarTomei(tratId, horario) {
+  var hoje = hojeISO();
+  var ja = tomadaDe(tratId, hoje, horario);
+  if (ja) {
+    if (!confirm('Desfazer o registro de "tomei"?')) return;
+    var t = window.ST.tratamentos.tomadas;
+    t.splice(t.indexOf(ja), 1);
+  } else {
+    window.ST.tratamentos.tomadas.push({ id: uid(), tratId: tratId, data: hoje, horario: horario, hora: agoraHora(), por: window._userName || null });
+  }
+  window.saveState();
+  renderInicio();
+}
+window.marcarTomei = marcarTomei;
+
+// Doses de hoje dos tratamentos controlados: [{trat, horario, tomada, atrasada}]
+function dosesDeHoje() {
+  var hoje = hojeISO(), agora = minutosAgora(), tol = ALERTAS_CFG.remedioTolerancia;
+  var r = [], ativos = tratamentosAtivos();
+  for (var i = 0; i < ativos.length; i++) {
+    var t = ativos[i];
+    if (!t.controlar || (t.criadoEm && t.criadoEm > hoje)) continue;
+    for (var h = 0; h < (t.horarios || []).length; h++) {
+      var hr = t.horarios[h];
+      var tomada = tomadaDe(t.id, hoje, hr);
+      r.push({ trat: t, horario: hr, tomada: tomada, atrasada: !tomada && agora > horaParaMinTrat(hr) + tol });
+    }
+  }
+  r.sort(function (a, b) { return a.horario < b.horario ? -1 : (a.horario > b.horario ? 1 : 0); });
+  return r;
+}
+
+function renderDosesHojeCard() {
+  var doses = dosesDeHoje();
+  if (doses.length === 0) return '';
+  var html = '<div class="card"><div class="card-title">💊 Remédios de hoje</div>';
+  for (var i = 0; i < doses.length; i++) {
+    var d = doses[i];
+    var cls = d.tomada ? 'dose-ok' : (d.atrasada ? 'dose-atraso' : 'dose-pend');
+    html += '<div class="dose ' + cls + '" onclick="marcarTomei(' + d.trat.id + ',\'' + d.horario + '\')">';
+    html += '<span class="dose-hr">' + d.horario + '</span><span class="dose-nome">' + esc(d.trat.nome) + ' <small>· ' + nomeQuem(d.trat.quem) + (d.trat.dose ? ' · ' + esc(d.trat.dose) : '') + '</small></span>';
+    html += '<span class="dose-st">' + (d.tomada ? '✓ ' + (d.tomada.por ? esc(d.tomada.por.split(' ')[0]) + ' ' : '') + d.tomada.hora : (d.atrasada ? 'Atrasado' : 'Tomei?')) + '</span></div>';
+  }
+  html += '</div>';
+  return html;
+}
+
 // ===================== INÍCIO (resumo + alertas) =====================
 var ALERTAS_CFG = {
   treinoAviso: 3, treinoAlerta: 7,
   intimAviso: 7, intimAlerta: 14,
   bibliaAviso: 3, bibliaAlerta: 7,
-  pesoAviso: 14, pesoAlerta: 30
+  pesoAviso: 14, pesoAlerta: 30,
+  remedioTolerancia: 60 // minutos após o horário antes de avisar
 };
 
 function ultimaDataDe(arr, campo) {
@@ -567,6 +728,10 @@ function montarAlertas() {
   var lei = window.ST.biblia.leituras;
   var dB = diasDesdeISO(ultimaDataDe(lei));
   if (dB !== null && dB >= C.bibliaAviso) A.push({ nivel: dB >= C.bibliaAlerta ? 'alerta' : 'aviso', ico: '📖', txt: dB + ' dias sem leitura da Bíblia', ir: 'biblia', peso: dB });
+  var doses = dosesDeHoje();
+  for (var dz = 0; dz < doses.length; dz++) {
+    if (doses[dz].atrasada) A.push({ nivel: 'alerta', ico: '💊', txt: nomeQuem(doses[dz].trat.quem) + ': ' + doses[dz].trat.nome + ' das ' + doses[dz].horario + ' não registrado', ir: 'inicio', peso: 999 });
+  }
   var ord = { alerta: 0, aviso: 1, info: 2 };
   A.sort(function (a, b) { return (ord[a.nivel] - ord[b.nivel]) || ((b.peso || 0) - (a.peso || 0)); });
   return A;
@@ -585,6 +750,8 @@ function renderInicio() {
     html += '<div class="alerta alerta-' + a.nivel + '" onclick="tab(\'' + a.ir + '\', document.querySelector(\'[data-tab=' + a.ir + ']\'))"><span class="alerta-ico">' + a.ico + '</span><span>' + a.txt + '</span></div>';
   }
   html += '</div>';
+
+  html += renderDosesHojeCard();
 
   // Semana (últimos 7 dias)
   function noPeriodo(arr) { var n = 0; for (var q = 0; q < arr.length; q++) { var d = diffDias(arr[q].data, hoje); if (d >= 0 && d < 7) n++; } return n; }
@@ -1255,10 +1422,13 @@ var _remediosTemp = [];
 
 function renderSaude() {
   var modalAbertoAntes_renderSaude = modalEstaAberto('modal-form-saude');
+  var modalTratAberto = modalEstaAberto('modal-trat');
   var el = document.getElementById('sec-saude');
   var editando = window._editId.saude;
   var html = '';
   html += renderInsightSaudeCard();
+  html += renderTratamentosCard();
+  html += renderModalTratamento();
   html += '<div class="modal-bg" id="modal-form-saude"><div class="modal"><button class="modal-close" onclick="fecharModal(\'modal-form-saude\')">✕</button><div class="card-title">🏥 ' + (editando ? 'Editar episódio de saúde' : 'Registrar episódio de saúde') + '</div>';
   html += '<div class="field"><div class="quem-pick">';
   html += '<button type="button" class="quem-btn q-tarcisio' + pillOn('saudeQuem', 'tarcisio') + '" onclick="selectSingle(\'saudeQuem\',\'tarcisio\',this)">👨 Tarcísio</button>';
@@ -1286,6 +1456,7 @@ function renderSaude() {
   renderListaSaude();
   renderListaPeriodos();
   if (editando || modalAbertoAntes_renderSaude) abrirModal('modal-form-saude');
+  if (modalTratAberto) abrirModal('modal-trat');
 }
 
 var REMEDIOS_COMUNS = ['Dipirona', 'Vonau', 'Strepsils', 'Naproxeno', 'Allegra', 'Miosan', 'Ritalina', 'Rivotril'];

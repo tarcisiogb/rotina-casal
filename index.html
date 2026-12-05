@@ -146,6 +146,15 @@ table.tbl th { color:var(--muted); font-weight:700; font-size:11px; text-transfo
 .alerta-aviso { background:var(--amber-l); color:#A25A1A; border-color:rgba(224,122,46,.3); }
 .alerta-info { background:var(--bg); color:var(--muted); border-color:var(--border); }
 .rodape-versao { text-align:center; font-size:11px; color:var(--muted); opacity:.7; padding:18px 0 90px; letter-spacing:.3px; }
+.dose { display:flex; align-items:center; gap:10px; padding:11px 13px; border-radius:13px; margin-bottom:8px; cursor:pointer; border:1px solid var(--border); background:var(--bg); font-size:13.5px; }
+.dose-hr { font-family:'Archivo',sans-serif; font-weight:800; min-width:44px; }
+.dose-nome { flex:1; font-weight:600; }
+.dose-nome small { color:var(--muted); font-weight:500; }
+.dose-st { font-size:12px; font-weight:700; color:var(--muted); }
+.dose-ok { background:#E7F3E8; border-color:#BFDCC2; }
+.dose-ok .dose-st { color:#2D6A4F; }
+.dose-atraso { background:var(--red-l); border-color:rgba(200,64,46,.3); }
+.dose-atraso .dose-st { color:var(--red); }
 .hidden { display:none !important; }
 .discreet-note { font-size:11px; color:var(--muted); font-style:italic; margin-top:2px; }
 </style>
@@ -202,7 +211,7 @@ table.tbl th { color:var(--muted); font-weight:700; font-size:11px; text-transfo
   <div id="sec-comparativo" class="sec"></div>
   <div id="sec-insights" class="sec"></div>
   <div id="sec-resumo" class="sec"></div>
-  <div class="rodape-versao" id="rodapeVersao">build 2026-12-05d</div>
+  <div class="rodape-versao" id="rodapeVersao">build 2026-12-05e</div>
 </div>
 
 <div class="modal-bg" id="modal-remedio">
@@ -312,6 +321,7 @@ function defaultState() {
     viagens: { lista: [] },
     corpo: { tarcisio: [], aline: [], metas: { tarcisio: null, aline: null } },
     periodos: { lista: [] },
+    tratamentos: { lista: [], tomadas: [] },
     resumos: [],
     insights: []
   };
@@ -327,6 +337,9 @@ function mergeDefaults(data) {
   d.viagens = d.viagens || {};
   d.corpo = d.corpo || {};
   d.periodos = d.periodos || {};
+  d.tratamentos = d.tratamentos || {};
+  d.tratamentos.lista = d.tratamentos.lista || [];
+  d.tratamentos.tomadas = d.tratamentos.tomadas || [];
   d.tarcisio.treinos = d.tarcisio.treinos || [];
   d.tarcisio.doencas = d.tarcisio.doencas || [];
   d.tarcisio.alcool = d.tarcisio.alcool || [];
@@ -378,6 +391,6 @@ onAuthStateChanged(auth, async function (user) {
 });
 </script>
 
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>
