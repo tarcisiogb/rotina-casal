@@ -754,6 +754,112 @@ function dosesDeHoje(filtroQuem) {
   return r;
 }
 
+
+// ===================== FOLHA DE REMÉDIOS (grade dia x dose, igual à folha impressa) =====================
+window._folha = { quem: null, pag: null };
+function trataveisDe(quem) {
+  var r = [], l = window.ST.tratamentos.lista;
+  for (var i = 0; i < l.length; i++) if (l[i].quem === quem && l[i].ativo !== false && l[i].controlar && (l[i].horarios || []).length) r.push(l[i]);
+  r.sort(function (a, b) { return (a.inicio || '') < (b.inicio || '') ? -1 : ((a.inicio || '') > (b.inicio || '') ? 1 : 0); });
+  return r;
+}
+function addDiasISO(iso, n) {
+  var p = iso.split('-'), d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + n);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function diaSemanaBR(iso) {
+  var p = iso.split('-'), d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()] + ' ' + p[2] + '/' + p[1];
+}
+function nomeCurto(n) { return String(n).replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s*—.*$/, '').trim().split(' ')[0]; }
+
+function folhaToggle(tratId, data, horario) {
+  var hoje = hojeISO();
+  if (data > hoje) { mostrarToast('Ainda não chegou esse dia'); return; }
+  var ja = tomadaDe(tratId, data, horario);
+  if (ja) {
+    if (!confirm('Desfazer o registro de "tomei"?')) return;
+    var t = window.ST.tratamentos.tomadas; t.splice(t.indexOf(ja), 1);
+  } else {
+    var reg = { id: uid(), tratId: tratId, data: data, horario: horario, hora: (data === hoje ? agoraHora() : horario), por: window._userName || null };
+    if (data !== hoje) reg.retro = true;
+    window.ST.tratamentos.tomadas.push(reg);
+  }
+  window.saveState();
+  renderInicio();
+}
+window.folhaToggle = folhaToggle;
+function folhaQuem(q) { window._folha.quem = q; window._folha.pag = null; renderInicio(); }
+window.folhaQuem = folhaQuem;
+function folhaPag(p) { window._folha.pag = p; renderInicio(); }
+window.folhaPag = folhaPag;
+
+function renderFolhaCard(quemPadrao) {
+  var tem = { tarcisio: trataveisDe('tarcisio').length > 0, aline: trataveisDe('aline').length > 0 };
+  if (!tem.tarcisio && !tem.aline) return '';
+  var quem = window._folha.quem;
+  if (!quem || !tem[quem]) quem = (quemPadrao && tem[quemPadrao]) ? quemPadrao : (tem.aline ? 'aline' : 'tarcisio');
+  var trs = trataveisDe(quem), hoje = hojeISO();
+  var ini = null, fim = null;
+  for (var i = 0; i < trs.length; i++) {
+    var a = trs[i].inicio || trs[i].criadoEm || hoje, b = trs[i].fim || addDiasISO(a, 9);
+    if (ini === null || a < ini) ini = a;
+    if (fim === null || b > fim) fim = b;
+  }
+  var total = diffDias(ini, fim) + 1; if (total < 1) total = 1;
+  var porPag = 10, npag = Math.ceil(total / porPag);
+  var pag = window._folha.pag;
+  if (pag === null || pag === undefined) { var d0 = diffDias(ini, hoje); pag = d0 < 0 ? 0 : Math.min(npag - 1, Math.floor(d0 / porPag)); }
+  if (pag < 0) pag = 0; if (pag > npag - 1) pag = npag - 1;
+  var dias = [];
+  for (var k = 0; k < porPag; k++) { var di = pag * porPag + k; if (di < total) dias.push(addDiasISO(ini, di)); }
+  // colunas: (tratamento, horário) apenas dos tratamentos que existem em algum dia da página
+  var cols = [], grupos = [];
+  for (var t = 0; t < trs.length; t++) {
+    var vig = false;
+    for (var q = 0; q < dias.length; q++) if (tratVigente(trs[t], dias[q])) vig = true;
+    if (!vig) continue;
+    var hs = (trs[t].horarios || []).slice().sort();
+    grupos.push({ nome: nomeCurto(trs[t].nome), n: hs.length });
+    for (var h = 0; h < hs.length; h++) cols.push({ t: trs[t], h: hs[h] });
+  }
+  var html = '<div class="card"><div class="card-title">📋 Folha de remédios · ' + nomeQuem(quem) + '</div>';
+  if (tem.tarcisio && tem.aline) {
+    html += '<div class="pill-row" style="margin-bottom:6px;">';
+    html += '<button type="button" class="tipo-pill' + (quem === 'tarcisio' ? ' on' : '') + '" onclick="folhaQuem(\'tarcisio\')">👨 Tarcísio</button>';
+    html += '<button type="button" class="tipo-pill' + (quem === 'aline' ? ' on' : '') + '" onclick="folhaQuem(\'aline\')">👩 Aline</button></div>';
+  }
+  html += '<div class="li-sub">Toque na caixinha ao tomar. Para dias passados, marca no horário da receita.</div>';
+  if (npag > 1) {
+    html += '<div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 2px;">';
+    html += '<button class="btn btn-ghost" style="width:auto;padding:6px 12px;"' + (pag === 0 ? ' disabled' : ' onclick="folhaPag(' + (pag - 1) + ')"') + '>◀</button>';
+    html += '<b style="font-size:12.5px;">' + diaBR(dias[0]) + ' a ' + diaBR(dias[dias.length - 1]) + '</b>';
+    html += '<button class="btn btn-ghost" style="width:auto;padding:6px 12px;"' + (pag >= npag - 1 ? ' disabled' : ' onclick="folhaPag(' + (pag + 1) + ')"') + '>▶</button></div>';
+  }
+  html += '<div class="folha-wrap"><table class="folha"><thead><tr><th rowspan="2" class="f-dia" style="background:var(--primary-x);">Dia</th>';
+  for (var g = 0; g < grupos.length; g++) html += '<th colspan="' + grupos[g].n + '">' + esc(grupos[g].nome) + '</th>';
+  html += '</tr><tr>';
+  for (var c = 0; c < cols.length; c++) html += '<th class="f-hr">' + cols[c].h.replace(':00', 'h') + '</th>';
+  html += '</tr></thead><tbody>';
+  var agoraM = minutosAgora();
+  for (var r = 0; r < dias.length; r++) {
+    var dia = dias[r];
+    html += '<tr class="' + (dia === hoje ? 'f-hoje' : '') + '"><td class="f-dia">' + diaSemanaBR(dia) + '</td>';
+    for (var cc = 0; cc < cols.length; cc++) {
+      var T = cols[cc].t, H = cols[cc].h;
+      if (!tratVigente(T, dia)) { html += '<td><button class="f-cel fora" disabled>—</button></td>'; continue; }
+      var tom = tomadaDe(T.id, dia, H);
+      var cls = 'f-cel', inner = '<span class="f-box">☐</span>';
+      if (tom) { cls += ' ok'; inner = '<span class="f-box">☑</span><small>' + tom.hora + '</small>'; }
+      else if (dia < hoje || (dia === hoje && agoraM > horaParaMinTrat(H) + ALERTAS_CFG.remedioTolerancia)) { cls += ' atraso'; }
+      html += '<td><button class="' + cls + '" onclick="folhaToggle(' + T.id + ',\'' + dia + '\',\'' + H + '\')">' + inner + '</button></td>';
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table></div></div>';
+  return html;
+}
+
 function renderDosesHojeCard(filtroQuem) {
   var doses = dosesDeHoje(filtroQuem);
   if (doses.length === 0) return '';
@@ -873,6 +979,7 @@ function renderInicio() {
   html += '</div>';
 
   html += renderDosesHojeCard(eu);
+  html += renderFolhaCard(eu);
 
   // Semana (últimos 7 dias)
   function noPeriodo(arr) { var n = 0; for (var q = 0; q < arr.length; q++) { var d = diffDias(arr[q].data, hoje); if (d >= 0 && d < 7) n++; } return n; }
