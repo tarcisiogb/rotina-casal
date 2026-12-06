@@ -606,6 +606,22 @@ function renderModalTratamento() {
   return html;
 }
 
+var RECEITA_ALINE_HORARIOS = { quatro: ['06:00', '12:00', '18:00', '23:00'], dois: ['06:00', '18:00'], um: ['06:00'] };
+// ajuste único (v2) dos horários da receita já importada: 06h/12h/18h/23h conforme a receita
+function ajustarReceitaAline() {
+  var l = window.ST.tratamentos.lista, mudou = false;
+  for (var i = 0; i < l.length; i++) {
+    var t = l[i];
+    if (t.origem !== 'receita-aline-2026-12' || t.vHor === 2) continue;
+    var n = t.nome;
+    if (n.indexOf('Inzelm') === 0) t.horarios = (n.indexOf('fase 2') > -1) ? RECEITA_ALINE_HORARIOS.um.slice() : RECEITA_ALINE_HORARIOS.dois.slice();
+    else if (n === 'Metronidazol' || n === 'Tetraciclina') t.horarios = RECEITA_ALINE_HORARIOS.quatro.slice();
+    else if (n.indexOf('Subcitrato') === 0) t.horarios = RECEITA_ALINE_HORARIOS.dois.slice();
+    else if (n === 'Probiatop') t.horarios = RECEITA_ALINE_HORARIOS.um.slice();
+    t.vHor = 2; mudou = true;
+  }
+  if (mudou) window.saveState();
+}
 function temReceitaAline() {
   var l = window.ST.tratamentos.lista;
   for (var i = 0; i < l.length; i++) if (l[i].origem === 'receita-aline-2026-12') return true;
@@ -613,18 +629,18 @@ function temReceitaAline() {
 }
 function importarReceitaAline() {
   if (temReceitaAline()) return;
-  var quatro = ['07:00', '12:00', '18:00', '23:00'];
+  var quatro = RECEITA_ALINE_HORARIOS.quatro;
   var itens = [
-    { nome: 'Inzelm (vonoprazana) — fase 1', dose: '20 mg · 1 comprimido', h: ['07:00', '19:00'], i: '2026-12-07', f: '2026-12-16' },
-    { nome: 'Inzelm (vonoprazana) — fase 2', dose: '20 mg · 1 comprimido', h: ['07:00'], i: '2026-12-17', f: '2027-01-05' },
+    { nome: 'Inzelm (vonoprazana) — fase 1', dose: '20 mg · 1 comprimido', h: ['06:00', '18:00'], i: '2026-12-07', f: '2026-12-16' },
+    { nome: 'Inzelm (vonoprazana) — fase 2', dose: '20 mg · 1 comprimido', h: ['06:00'], i: '2026-12-17', f: '2027-01-05' },
     { nome: 'Metronidazol', dose: '400 mg · 1 comprimido', h: quatro, i: '2026-12-07', f: '2026-12-16' },
     { nome: 'Tetraciclina', dose: '500 mg · 1 cápsula', h: quatro, i: '2026-12-07', f: '2026-12-16' },
-    { nome: 'Subcitrato de bismuto', dose: '240 mg · 1 cápsula', h: ['07:00', '19:00'], i: '2026-12-07', f: '2026-12-16' },
-    { nome: 'Probiatop', dose: '1 comprimido', h: ['15:00'], i: '2026-12-07', f: '2027-01-05' }
+    { nome: 'Subcitrato de bismuto', dose: '240 mg · 1 cápsula', h: ['06:00', '18:00'], i: '2026-12-07', f: '2026-12-16' },
+    { nome: 'Probiatop', dose: '1 comprimido', h: ['06:00'], i: '2026-12-07', f: '2027-01-05' }
   ];
   for (var k = 0; k < itens.length; k++) {
     var x = itens[k];
-    window.ST.tratamentos.lista.push({ id: uid() + k, quem: 'aline', nome: x.nome, dose: x.dose, horarios: x.h, controlar: true, inicio: x.i, fim: x.f, ativo: true, criadoEm: hojeISO(), origem: 'receita-aline-2026-12' });
+    window.ST.tratamentos.lista.push({ id: uid() + k, quem: 'aline', nome: x.nome, dose: x.dose, horarios: x.h, controlar: true, inicio: x.i, fim: x.f, ativo: true, criadoEm: hojeISO(), origem: 'receita-aline-2026-12', vHor: 2 });
   }
   window.saveState(); renderSaude(); renderInicio();
   mostrarToast('Receita da Aline importada ✅');
@@ -887,6 +903,7 @@ function renderInicio() {
 window.renderInicio = renderInicio;
 
 function renderAll() {
+  try { if (window.ST && window.ST.tratamentos) ajustarReceitaAline(); } catch (e) {}
   if (!window._abaAtual) {
     window._abaAtual = 'inicio';
     var fabInit = document.getElementById('fabRegistrar');
